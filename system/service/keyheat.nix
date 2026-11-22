@@ -16,7 +16,8 @@ let
       rules = "evdev";
       model = "pc105";
       inherit (config.services.xserver.xkb) layout variant;
-      options = "caps:backspace,custom:no_backspace";
+      options =
+        "caps:backspace" + lib.optionalString (!config.hostOption.backspace) ",custom:no_backspace";
     };
   };
 in

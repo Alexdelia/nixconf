@@ -14,7 +14,8 @@
 
       "type:keyboard" = {
         xkb_layout = if !checkConfig then "qwerty-dev-ca" else "us";
-        xkb_options = "caps:backspace,custom:no_backspace";
+        xkb_options =
+          "caps:backspace" + lib.optionalString (!config.hostOption.backspace) ",custom:no_backspace";
       };
     }
     // lib.optionalAttrs config.hostOption.spec.laptop {

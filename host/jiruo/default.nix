@@ -19,6 +19,8 @@
 
     keyheat = true;
 
+    backspace = true;
+
     spec = {
       monitor = {
         "DP-1" = {
