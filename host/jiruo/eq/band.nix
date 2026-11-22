@@ -11,7 +11,7 @@ in
     type = "bq_highshelf";
     freq = 0;
     q = 1.0;
-    gain = -10;
+    gain = -12;
   }
   (peaking "b31" 31 9)
   (peaking "b63" 63 9)
