@@ -10,6 +10,8 @@
 
     ./opentabletdriver.nix
     ./ssh.nix
+
+    ./eq
   ];
 
   hostOption = {

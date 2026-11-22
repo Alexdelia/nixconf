@@ -24,7 +24,7 @@ pkgs.writeShellApplication {
     	fi
     	entry+=("$label")
     	sink["$label"]="$name"
-    done < <(pactl -f json list sinks | jaq -r '.[] | "\(.name)\t\(.description)"')
+    done < <(pactl -f json list sinks | jaq -r '.[] | select(.properties."node.link-group" == null) | "\(.name)\t\(.description)"')
 
     chosen="$(printf '%s\n' "''${entry[@]}" | ${config.dp.picker})"
     [ -n "$chosen" ] || exit 0
