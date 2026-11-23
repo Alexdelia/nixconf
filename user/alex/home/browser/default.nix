@@ -14,5 +14,6 @@
 
   imports = [
     ./chromium
+    ./web-app
   ];
 }
