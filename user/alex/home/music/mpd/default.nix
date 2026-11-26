@@ -23,6 +23,8 @@ in
 
       restore_paused "yes"
 
+      replaygain "track"
+
       follow_inside_symlinks "yes"
       follow_outside_symlinks "yes"
 
