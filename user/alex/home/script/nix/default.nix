@@ -7,16 +7,17 @@ in
     ./completion.nix
   ];
 
-  nix.registry = {
-    nixpkgs.flake = inputs.nixpkgs;
-    nixpkgs-unstable.flake = inputs.nixpkgs-unstable;
+  nix = {
+    registry = {
+      nixpkgs.flake = inputs.nixpkgs;
+      nixpkgs-unstable.flake = inputs.nixpkgs-unstable;
+    };
+    nixPath = [
+      "nixpkgs=${inputs.nixpkgs}"
+      "nixpkgs-unstable=${inputs.nixpkgs-unstable}"
+    ];
+    keepOldNixPath = false;
   };
-
-  nix.nixPath = [
-    "nixpkgs=${inputs.nixpkgs}"
-    "nixpkgs-unstable=${inputs.nixpkgs-unstable}"
-  ];
-  nix.keepOldNixPath = false;
 
   home.packages = [
     (import ./nr.nix { inherit pkgs; })
