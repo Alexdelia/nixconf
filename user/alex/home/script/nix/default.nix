@@ -12,6 +12,12 @@ in
     nixpkgs-unstable.flake = inputs.nixpkgs-unstable;
   };
 
+  nix.nixPath = [
+    "nixpkgs=${inputs.nixpkgs}"
+    "nixpkgs-unstable=${inputs.nixpkgs-unstable}"
+  ];
+  nix.keepOldNixPath = false;
+
   home.packages = [
     (import ./nr.nix { inherit pkgs; })
 
