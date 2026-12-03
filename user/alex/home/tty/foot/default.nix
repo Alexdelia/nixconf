@@ -38,6 +38,8 @@ in
 
         initial-window-mode = "maximized";
         initial-window-size-chars = "128x32";
+
+        selection-target = "both";
       };
 
       colors-dark.alpha = 1.0;
