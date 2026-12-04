@@ -17,13 +17,28 @@ pkgs.writeShellApplication {
 
     mapfile -d "" -t changed_file_list < <(git diff -z --name-only --no-ext-diff -O/dev/null -- "$@")
 
+    section_hunk_count='
+    function emit() {
+    	if (!seen) return
+    	count = n + (n == 0 && added_or_deleted && !binary)
+    	if (count > 0) print count
+    }
+    /^diff --git / { emit(); seen = 1; n = 0; added_or_deleted = 0; binary = 0; next }
+    /^(@@|old mode )/ { n++ }
+    /^(new|deleted) file mode / { added_or_deleted = 1 }
+    /^Binary files / { binary = 1 }
+    END { emit() }
+    '
+
     pathspec_list=()
     review_arg_list=()
     for file in "''${changed_file_list[@]}"; do
-    	hunk_count=$(git diff --no-color --no-ext-diff --no-textconv -- ":(top,literal)$file" | grep -cE '^(@@|old mode )' || true)
-    	if [[ $hunk_count -gt 0 ]]; then
+    	mapfile -t count_list < <(git diff --no-color --no-ext-diff --no-textconv -- ":(top,literal)$file" | awk "$section_hunk_count")
+    	if [[ ''${#count_list[@]} -gt 0 ]]; then
     		pathspec_list+=(":(top,literal)$file")
-    		review_arg_list+=("$hunk_count" "$file")
+    		for count in "''${count_list[@]}"; do
+    			review_arg_list+=("$count" "$file")
+    		done
     	fi
     done
 

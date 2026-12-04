@@ -8,12 +8,12 @@ from gap_progress.wakatime import spawn_wakatime
 def test_spawns_wakatime_cli_detached_from_stdio(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	calls: list[tuple[list[str], dict[str, Any]]] = []
+	call_list: list[tuple[list[str], dict[str, Any]]] = []
 	monkeypatch.setattr(
-		subprocess, "Popen", lambda argv, **kwargs: calls.append((argv, kwargs))
+		subprocess, "Popen", lambda argv, **kwargs: call_list.append((argv, kwargs))
 	)
 	spawn_wakatime("/r/a.txt")
-	assert calls == [
+	assert call_list == [
 		(
 			[
 				"wakatime-cli",

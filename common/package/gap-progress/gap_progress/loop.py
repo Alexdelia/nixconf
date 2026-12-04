@@ -12,8 +12,8 @@ TICK_SECOND = 1.0
 def pump(fd: int, stream: Stream, tick: Callable[[], None]) -> None:
 	while True:
 		timeout = IDLE_FLUSH_SECOND if stream.has_tail() else TICK_SECOND
-		ready, _, _ = select.select([fd], [], [], timeout)
-		if not ready:
+		ready_list, _, _ = select.select([fd], [], [], timeout)
+		if not ready_list:
 			stream.flush()
 			tick()
 			continue

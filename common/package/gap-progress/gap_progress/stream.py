@@ -1,11 +1,9 @@
 from collections.abc import Callable
 
-from gap_progress.prompt import (
-	is_diff_header,
-	is_prompt_complete,
-	may_become_line_of_interest,
-	rewrite_counter,
-)
+from gap_progress.diff_header import is_diff_header
+from gap_progress.line_of_interest import may_become_line_of_interest
+from gap_progress.prompt_counter import is_prompt_complete, rewrite_counter
+from gap_progress.question import is_question
 
 GlobalCounter = Callable[[int, int], tuple[int, int]]
 
@@ -49,7 +47,7 @@ class Stream:
 		if self._mid_line:
 			return tail
 		is_prompt = is_prompt_complete(tail)
-		self._mid_line = not is_prompt
+		self._mid_line = not (is_prompt or is_question(tail))
 		return rewrite_counter(tail, self._global_counter) if is_prompt else tail
 
 	def _complete_line(self, line: bytes) -> bytes:

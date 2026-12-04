@@ -10,9 +10,11 @@ from gap_progress.stream import Stream
 class Fixture:
 	def __init__(self) -> None:
 		self.read_fd, self.write_fd = os.pipe()
-		self.writes: list[bytes] = []
+		self.write_list: list[bytes] = []
 		self.tick_count = 0
-		self.stream = Stream(self.writes.append, lambda: None, lambda i, n: (i + 10, n))
+		self.stream = Stream(
+			self.write_list.append, lambda: None, lambda i, n: (i + 10, n)
+		)
 		self.thread = threading.Thread(target=self.run)
 
 	def run(self) -> None:
@@ -36,8 +38,8 @@ def test_prompt_written_while_pipe_stays_open() -> None:
 	fixture = Fixture()
 	fixture.thread.start()
 	os.write(fixture.write_fd, b"(1/2) Stage this hunk [y,n]? ")
-	fixture.wait_for(lambda: fixture.writes)
-	assert fixture.writes == [b"(11/2) Stage this hunk [y,n]? "]
+	fixture.wait_for(lambda: fixture.write_list)
+	assert fixture.write_list == [b"(11/2) Stage this hunk [y,n]? "]
 	fixture.close()
 	assert not fixture.thread.is_alive()
 
@@ -46,8 +48,8 @@ def test_idle_flush_releases_unfinished_tail() -> None:
 	fixture = Fixture()
 	fixture.thread.start()
 	os.write(fixture.write_fd, b"(1/2) Stage this h")
-	fixture.wait_for(lambda: fixture.writes)
-	assert fixture.writes == [b"(1/2) Stage this h"]
+	fixture.wait_for(lambda: fixture.write_list)
+	assert fixture.write_list == [b"(1/2) Stage this h"]
 	fixture.close()
 
 
@@ -57,5 +59,5 @@ def test_eof_flushes_tail_and_returns() -> None:
 	os.close(fixture.write_fd)
 	pump(fixture.read_fd, fixture.stream, fixture.tick)
 	os.close(fixture.read_fd)
-	assert b"".join(fixture.writes) == b"+a\n(1/2) Stage"
+	assert b"".join(fixture.write_list) == b"+a\n(1/2) Stage"
 	assert fixture.tick_count >= 1
