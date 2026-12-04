@@ -5,7 +5,7 @@
 }:
 let
   sway-conf = pkgs.writeText "sway-gtkgreet-config" ''
-    exec "${config.programs.regreet.package}/bin/regreet; ${config.programs.sway.package}/bin/swaymsg exit"
+    exec "${config.services.displayManager.regreet.package}/bin/regreet; ${config.programs.sway.package}/bin/swaymsg exit"
     include /etc/sway/config.d/*
   '';
 in
@@ -19,7 +19,7 @@ in
     };
   };
 
-  programs.regreet = {
+  services.displayManager.regreet = {
     enable = true;
   };
 }

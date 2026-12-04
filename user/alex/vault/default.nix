@@ -15,6 +15,8 @@ let
 in
 {
   config = lib.mkIf (vault != null) {
+    programs.fuse.enable = true;
+
     fileSystems.${usbMount} = {
       device = "/dev/disk/by-uuid/${vault.usb}";
       fsType = "ext4";
