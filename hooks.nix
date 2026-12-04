@@ -65,6 +65,20 @@ let
       text = "cd ${keyheat} && pytest -q -p no:cacheprovider && node --test tests/model.test.js";
     };
 
+  gapProgress = "common/package/gap-progress";
+
+  gapProgressTest =
+    system:
+    let
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
+    in
+    pkgs.writeShellApplication {
+      name = "gap-progress-test";
+      runtimeInputs = [ (pkgs.python3.withPackages (python: [ python.pytest ])) ];
+      runtimeEnv.PYTHONDONTWRITEBYTECODE = "1";
+      text = "cd ${gapProgress} && pytest -q -p no:cacheprovider";
+    };
+
   checks = forSystems (system: {
     pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
       src = ./.;
@@ -116,6 +130,15 @@ let
           name = "keyheat pytest";
           entry = "${keyheatTest system}/bin/keyheat-test";
           files = "^${keyheat}/";
+          pass_filenames = false;
+          stages = [ "pre-push" ];
+        };
+
+        gap-progress-test = {
+          enable = true;
+          name = "gap-progress pytest";
+          entry = "${gapProgressTest system}/bin/gap-progress-test";
+          files = "^${gapProgress}/";
           pass_filenames = false;
           stages = [ "pre-push" ];
         };

@@ -39,3 +39,6 @@ ignore = [
 	"S311",
 	"CPY001",
 ]
+
+[lint.per-file-ignores]
+"common/package/gap-progress/gap_progress/wakatime.py" = ["S603"]

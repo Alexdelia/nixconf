@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gap-progress"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+gap-progress = "gap_progress.__main__:main"
+
+[tool.setuptools]
+packages = ["gap_progress"]
+
+[tool.pytest.ini_options]
+python_files = ["*_test.py"]
+testpaths = ["gap_progress"]
+pythonpath = ["."]
