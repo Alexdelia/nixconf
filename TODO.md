@@ -15,3 +15,4 @@
 - shortcut visualizer
 - `fwupd` on `work` host
 - enable `programs.git.signing`
+- migrate host and user keys from `ed25519` to post-quantum alg once it is an RFC and GitHub and other service accept it

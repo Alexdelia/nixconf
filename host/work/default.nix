@@ -1,6 +1,7 @@
 _: {
   imports = [
     ./plasma
+    ./ssh.nix
   ];
 
   hostOption = {
