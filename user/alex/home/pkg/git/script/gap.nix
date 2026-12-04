@@ -4,6 +4,7 @@ pkgs.writeShellApplication {
   runtimeInputs = with pkgs; [
     git
     wakatime-cli
+    gap-progress
   ];
   text = ''
     if [[ $# -eq 0 ]]; then
@@ -13,35 +14,23 @@ pkgs.writeShellApplication {
     fi
 
     root=$(git rev-parse --show-toplevel)
-    heartbeat_interval_seconds=60
 
-    log_review_while_open() {
-    	local pause=""
-    	trap 'if [[ -n $pause ]]; then kill "$pause" 2>/dev/null || true; fi; exit 0' TERM
-    	while :; do
-    		wakatime-cli --entity "$root/$1" --category "code reviewing" --plugin "gap/1.0" --sync-ai-disabled >/dev/null 2>&1 || true
-    		sleep "$heartbeat_interval_seconds" &
-    		pause=$!
-    		wait "$pause"
-    	done
-    }
+    mapfile -d "" -t changed_file_list < <(git diff -z --name-only --no-ext-diff -O/dev/null -- "$@")
 
-    ticker=""
-    stop_ticker() {
-    	if [[ -n $ticker ]]; then
-    		kill "$ticker" 2>/dev/null || true
-    		ticker=""
+    pathspec_list=()
+    review_arg_list=()
+    for file in "''${changed_file_list[@]}"; do
+    	hunk_count=$(git diff --no-color --no-ext-diff --no-textconv -- ":(top,literal)$file" | grep -cE '^(@@|old mode )' || true)
+    	if [[ $hunk_count -gt 0 ]]; then
+    		pathspec_list+=(":(top,literal)$file")
+    		review_arg_list+=("$hunk_count" "$file")
     	fi
-    }
-    trap stop_ticker EXIT
-
-    mapfile -d "" -t files < <(git diff -z --name-only -- "$@")
-    for file in "''${files[@]}"; do
-    	log_review_while_open "$file" &
-    	ticker=$!
-    	git add -p -- ":(top,literal)$file"
-    	stop_ticker
     done
+
+    if [[ ''${#pathspec_list[@]} -gt 0 ]]; then
+    	GIT_EDITOR="$(git var GIT_EDITOR) >/dev/tty" git -c color.ui=always add -p -- "''${pathspec_list[@]}" |
+    		gap-progress "$root" "''${review_arg_list[@]}"
+    fi
 
     git status --short
 
