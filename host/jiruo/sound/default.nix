@@ -1,0 +1,5 @@
+{
+  imports = [
+    ./filter-graph.nix
+  ];
+}

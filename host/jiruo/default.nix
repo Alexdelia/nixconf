@@ -11,7 +11,7 @@
     ./opentabletdriver.nix
     ./ssh.nix
 
-    ./eq
+    ./sound
   ];
 
   hostOption = {
