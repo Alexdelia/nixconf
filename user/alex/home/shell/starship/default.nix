@@ -12,7 +12,7 @@
           "$memory_usage"
           "$nix_shell"
           "$directory"
-          "$git_branch"
+          "( \${custom.bare_repo}$git_branch)"
           "$git_commit"
           "$git_state"
           "$git_status"
@@ -32,6 +32,7 @@
 
         directory = import ./directory.nix;
 
+        custom.bare_repo = import ./git/bare_repo.nix;
         git_branch = import ./git/branch.nix;
         git_commit = import ./git/commit.nix;
         git_metrics = import ./git/metrics.nix;
