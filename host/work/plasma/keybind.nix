@@ -35,7 +35,7 @@ in
 
     spectacle.shortcuts = {
       captureRectangularRegion = "Meta+S";
-      recordRegion = "none";
+      recordRegion = "Meta+Shift+S";
     };
   };
 }
