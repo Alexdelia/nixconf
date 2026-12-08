@@ -5,9 +5,17 @@ let
     runtimeInputs = with pkgs; [ git ];
     text = ''
       common_dir=$(git rev-parse --path-format=absolute --git-common-dir)
-      repo_root=''${common_dir%/*}
+      common_name=''${common_dir##*/}
 
-      printf '%s' "''${repo_root##*/}"
+      case $common_name in
+      .bare | .git)
+      	repo_root=''${common_dir%/*}
+      	printf '%s' "''${repo_root##*/}"
+      	;;
+      *)
+      	printf '%s' "''${common_name%.git}"
+      	;;
+      esac
     '';
   };
 in
