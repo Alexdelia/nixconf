@@ -5,4 +5,5 @@
   read_only = " 󰯄";
 
   truncation_length = 1;
+  truncate_to_repo = false;
 }

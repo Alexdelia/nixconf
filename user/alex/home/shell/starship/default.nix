@@ -1,4 +1,4 @@
-{ lib, ... }: {
+{ lib, pkgs, ... }: {
   programs = {
     starship = {
       enable = true;
@@ -12,6 +12,7 @@
           "$memory_usage"
           "$nix_shell"
           "$directory"
+          "\${custom.repo}"
           "$git_branch"
           "$git_commit"
           "$git_state"
@@ -31,6 +32,10 @@
         nix_shell = import ./nix_shell.nix;
 
         directory = import ./directory.nix;
+
+        custom.repo = import ./git/repo.nix {
+          inherit lib pkgs;
+        };
 
         git_branch = import ./git/branch.nix;
         git_commit = import ./git/commit.nix;
