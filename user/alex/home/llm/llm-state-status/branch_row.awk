@@ -23,6 +23,7 @@ fence == 1 && match($0, /^[a-z]+: ?/) {
 	key = substr($0, 1, index($0, ":") - 1)
 	value = substr($0, RLENGTH + 1)
 	gsub(/\t/, " ", value)
+	sub(/[ \r]+$/, "", value)
 	field[key] = value
 }
 

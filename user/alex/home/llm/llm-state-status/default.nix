@@ -8,8 +8,11 @@ pkgs.writeShellApplication {
   text = ''
     root=''${1:-$HOME/p/llm-state}
     tab=$'\t'
+    goal_wait_updated_id_key=('-k1,1n' '-k2,2' '-k3,3n' '-k4,4r' '-k5,5')
     export LC_ALL=C
     shopt -s nullglob
+
+    [[ -d $root ]] || { echo "llm-state-status: no such directory: $root" >&2; exit 1; }
 
     branch_file_list=("$root"/repo/*/branch/*/progress.md)
     [[ ''${#branch_file_list[@]} -gt 0 ]] || exit 0
@@ -35,7 +38,7 @@ pkgs.writeShellApplication {
     }
 
     branch_row_list |
-    	sort -t "$tab" -k1,1n -k2,2 -k3,3n -k4,4r -k5,5 |
+    	sort -t "$tab" "''${goal_wait_updated_id_key[@]}" |
     	awk -F '\t' -v goal_file="$root/goal.md" -f ${./render.awk}
 
     proposal_list=("$root"/proposal/*.md)

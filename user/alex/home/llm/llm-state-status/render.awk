@@ -1,4 +1,4 @@
-function load_goal_name(goal_file) {
+function load_goal_name(goal_file,    line, section, number, name, cut) {
 	while ((getline line < goal_file) > 0) {
 		if (line ~ /^## /) section = line
 		if (section != "## Sub-goal") continue
@@ -17,41 +17,52 @@ function header(goal) {
 	return goal " (unknown goal)"
 }
 
-function widen(column, text) {
-	if (length(text) > width[column]) width[column] = length(text)
+function widen(column_index, text) {
+	if (length(text) > width[column_index]) width[column_index] = length(text)
 }
 
-function measure() {
-	widen(5, $5)
-	widen(6, $6)
-	widen(7, $7)
-	widen(8, "wait " $8)
-	widen(9, "q" $9)
+function measure(cell) {
+	widen(id_column, cell[id_column])
+	widen(status_column, cell[status_column])
+	widen(task_column, cell[task_column])
+	widen(wait_column, "wait " cell[wait_column])
+	widen(question_column, "q" cell[question_column])
 }
 
-function format_row(column) {
+function format_row(cell) {
 	return sprintf("  %-*s  %-*s  %-*s  %-*s  %-10s  %-*s  %s",
-		width[5], column[5],
-		width[6], column[6],
-		width[7], column[7],
-		width[8], "wait " column[8],
-		column[4],
-		width[9], "q" column[9],
-		column[10])
+		width[id_column], cell[id_column],
+		width[status_column], cell[status_column],
+		width[task_column], cell[task_column],
+		width[wait_column], "wait " cell[wait_column],
+		cell[updated_column],
+		width[question_column], "q" cell[question_column],
+		cell[next_column])
 }
 
-BEGIN { load_goal_name(goal_file) }
+BEGIN {
+	goal_column = 2
+	updated_column = 4
+	id_column = 5
+	status_column = 6
+	task_column = 7
+	wait_column = 8
+	question_column = 9
+	next_column = 10
+	load_goal_name(goal_file)
+}
 
 {
 	row[NR] = $0
-	measure()
+	split($0, record, "\t")
+	measure(record)
 }
 
 END {
 	for (row_index = 1; row_index <= NR; row_index++) {
-		split(row[row_index], column, "\t")
-		if (column[2] != previous_goal) print header(column[2])
-		previous_goal = column[2]
-		print format_row(column)
+		split(row[row_index], record, "\t")
+		if (record[goal_column] "" != previous_goal "") print header(record[goal_column])
+		previous_goal = record[goal_column]
+		print format_row(record)
 	}
 }
