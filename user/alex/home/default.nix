@@ -10,6 +10,7 @@
     ./keyboard
     ./shell
     ./script
+    ./llm
     ./ssh
     ./tty
     ./music

@@ -156,6 +156,10 @@ let
         };
       };
     };
+
+    agent-commit = import ./user/alex/home/llm/agent-commit/check.nix {
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
+    };
   });
 in
 {
