@@ -78,7 +78,7 @@ pkgs.runCommand "run-plan-headless-check"
     log_list() { find "$log_dir" -maxdepth 1 -name '*.jsonl' | sort; }
 
     reset_fake
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "plan mode"
     expect_ran 1 "plan mode"
     expect_ceiling() {
@@ -122,7 +122,7 @@ pkgs.runCommand "run-plan-headless-check"
     reset_fake
     export XDG_STATE_HOME="$TMPDIR/xdg"
     log_dir="$XDG_STATE_HOME/run-plan-headless"
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "xdg state home"
     [[ $(log_list | wc -l) -eq 1 ]] || fail "log not under XDG_STATE_HOME"
     unset XDG_STATE_HOME
@@ -132,7 +132,7 @@ pkgs.runCommand "run-plan-headless-check"
     fake_round 1 build none "round 1"
     fake_round 2 build none "round 2"
     fake_round 3 land none "round 3"
-    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    run_launcher "$folder" "$TMPDIR/worktree"
     expect_status 0 "per task until land"
     expect_ran 3 "per task until land"
     expect_ceiling 3 3600000
@@ -147,14 +147,14 @@ pkgs.runCommand "run-plan-headless-check"
     expect_stdout "total: cost 4.5 usd, 3000 ms, 9 turns, 3 denials, 3 sessions"
 
     reset_fake
-    run_launcher --budget 60 "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan --budget 60 "$folder" "$TMPDIR/worktree"
     expect_status 0 "budget plan mode"
     argv=$(< "$fake_dir/argv")
     expect_arg "--max-budget-usd 60"
 
     reset_fake
     fake_round 1 land none "round 1"
-    run_launcher --budget 1.5 --per-task "$folder" "$TMPDIR/worktree"
+    run_launcher --budget 1.5 "$folder" "$TMPDIR/worktree"
     expect_status 0 "budget before per task"
     argv=$(< "$fake_dir/argv")
     expect_arg "--max-budget-usd 1.5"
@@ -162,7 +162,7 @@ pkgs.runCommand "run-plan-headless-check"
 
     reset_fake
     fake_round 1 land none "round 1"
-    run_launcher --per-task --budget 60 "$folder" "$TMPDIR/worktree"
+    run_launcher --budget 60 "$folder" "$TMPDIR/worktree"
     expect_status 0 "per task before budget"
     argv=$(< "$fake_dir/argv")
     expect_arg "--max-budget-usd 60"
@@ -173,28 +173,28 @@ pkgs.runCommand "run-plan-headless-check"
     	expect_status 64 "bad budget: $bad"
     	expect_ran 0 "bad budget: $bad"
     done
-    run_launcher "$folder" "$TMPDIR/worktree" --budget 60
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree" --budget 60
     expect_status 64 "budget after folder"
     expect_ran 0 "budget after folder"
-    run_launcher --budget
+    run_launcher --whole-plan --budget
     expect_status 64 "budget without value"
     expect_ran 0 "budget without value"
-    run_launcher --per-task --budget
+    run_launcher --budget
     expect_status 64 "per task budget without value"
     expect_ran 0 "per task budget without value"
-    run_launcher --budget 60
+    run_launcher --whole-plan --budget 60
     expect_status 64 "budget without folder"
     expect_ran 0 "budget without folder"
 
     reset_fake
-    run_launcher --agent-wait 90 "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan --agent-wait 90 "$folder" "$TMPDIR/worktree"
     expect_status 0 "agent wait plan mode"
     expect_ceiling 1 5400000
 
     reset_fake
     fake_round 1 build none "round 1"
     fake_round 2 land none "round 2"
-    run_launcher --per-task --agent-wait 90 "$folder" "$TMPDIR/worktree"
+    run_launcher --agent-wait 90 "$folder" "$TMPDIR/worktree"
     expect_status 0 "agent wait per task"
     expect_ceiling 2 5400000
 
@@ -204,25 +204,25 @@ pkgs.runCommand "run-plan-headless-check"
     	expect_status 64 "bad agent wait: $bad"
     	expect_ran 0 "bad agent wait: $bad"
     done
-    run_launcher --agent-wait
+    run_launcher --whole-plan --agent-wait
     expect_status 64 "agent wait without value"
     expect_ran 0 "agent wait without value"
-    run_launcher --per-task --agent-wait
+    run_launcher --agent-wait
     expect_status 64 "per task agent wait without value"
     expect_ran 0 "per task agent wait without value"
-    run_launcher "$folder" "$TMPDIR/worktree" --agent-wait 90
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree" --agent-wait 90
     expect_status 64 "agent wait after folder"
     expect_ran 0 "agent wait after folder"
 
     reset_fake
-    run_launcher --allow 'Bash(cargo:*)' --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan --allow 'Bash(cargo:*)' --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
     expect_status 0 "allow plan mode"
     argv=$(< "$fake_dir/argv")
     [[ "$argv " == *" Bash(mkdir:*) Bash(cargo:*) Bash(just:*) --max-budget-usd "* ]] || fail "allow not after built-in list: $argv"
 
     reset_fake
     fake_round 1 land none "round 1"
-    run_launcher --allow 'Bash(cargo:*)' --per-task --budget 60 --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
+    run_launcher --allow 'Bash(cargo:*)' --budget 60 --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
     expect_status 0 "allow per task, any order"
     argv=$(< "$fake_dir/argv")
     expect_arg "Bash(cargo:*)"
@@ -230,21 +230,21 @@ pkgs.runCommand "run-plan-headless-check"
     expect_arg "--max-budget-usd 60"
 
     reset_fake
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     argv=$(< "$fake_dir/argv")
     [[ "$argv " == *" Bash(mkdir:*) --max-budget-usd 20 "* ]] || fail "built-in list changed without allow: $argv"
 
     reset_fake
-    run_launcher --allow
+    run_launcher --whole-plan --allow
     expect_status 64 "allow without value"
     expect_ran 0 "allow without value"
-    run_launcher --allow "" "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan --allow "" "$folder" "$TMPDIR/worktree"
     expect_status 64 "allow empty value"
     expect_ran 0 "allow empty value"
-    run_launcher --per-task --allow
+    run_launcher --allow
     expect_status 64 "per task allow without value"
     expect_ran 0 "per task allow without value"
-    run_launcher --bogus "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan --bogus "$folder" "$TMPDIR/worktree"
     expect_status 64 "unknown flag"
     expect_ran 0 "unknown flag"
 
@@ -252,46 +252,46 @@ pkgs.runCommand "run-plan-headless-check"
     fake_round 1 build none "round 1"
     fake_round 2 build user "round 2 halts"
     fake_round 3 build none "never reached"
-    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    run_launcher "$folder" "$TMPDIR/worktree"
     expect_status 0 "per task wait user"
     expect_ran 2 "per task wait user"
 
     reset_fake
-    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    run_launcher "$folder" "$TMPDIR/worktree"
     expect_status 1 "per task no progress"
     expect_ran 1 "per task no progress"
     grep -Fq 'unchanged' "$TMPDIR/stderr" || fail "missing unchanged message"
 
     reset_fake
     export FAKE_EXIT=3
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 3 "plan mode claude failure"
     expect_stdout "done"
 
     reset_fake
     export FAKE_EXIT=3
     fake_round 1 build none "round 1"
-    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    run_launcher "$folder" "$TMPDIR/worktree"
     expect_status 3 "per task claude failure"
     expect_ran 1 "per task claude failure"
 
     reset_fake
     export FAKE_RESULT=none
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "no result event"
     expect_stdout "session plan: no result event"
     expect_stdout "total: cost 0.0 usd, 0 ms, 0 turns, 0 denials, 0 sessions"
 
     reset_fake
     export FAKE_RESULT=error
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "error result event"
     expect_stdout "error_max_budget_usd"
     expect_stdout "session plan: cost 2.0 usd, 500 ms, 1 turns, 0 denials"
 
     reset_fake
     export FAKE_RESULT=resumed
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "resumed session"
     expect_stdout "session plan: cost 3.0 usd, 1000 ms, 6 turns, 1 denials"
     expect_stdout "total: cost 3.0 usd, 1000 ms, 6 turns, 1 denials, 1 sessions"
@@ -301,68 +301,68 @@ pkgs.runCommand "run-plan-headless-check"
     git -C "$TMPDIR/main" commit -q --allow-empty -m init
     echo rule > "$TMPDIR/main/CLAUDE.md"
     git -C "$TMPDIR/main" worktree add -q -b feat "$TMPDIR/linked"
-    run_launcher "$folder" "$TMPDIR/linked"
+    run_launcher --whole-plan "$folder" "$TMPDIR/linked"
     expect_status 1 "worktree without CLAUDE.md"
     expect_ran 0 "worktree without CLAUDE.md"
     grep -Fq 'CLAUDE.md' "$TMPDIR/stderr" || fail "missing CLAUDE.md message"
-    run_launcher "$folder" "$TMPDIR/main"
+    run_launcher --whole-plan "$folder" "$TMPDIR/main"
     expect_status 0 "main worktree with CLAUDE.md"
     ln -s "$TMPDIR/main/CLAUDE.md" "$TMPDIR/linked/CLAUDE.md"
-    run_launcher "$folder" "$TMPDIR/linked"
+    run_launcher --whole-plan "$folder" "$TMPDIR/linked"
     expect_status 0 "worktree with linked CLAUDE.md"
 
     reset_fake
     mkdir -p "$TMPDIR/state/branch/empty"
-    run_launcher "$TMPDIR/state/branch/empty" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$TMPDIR/state/branch/empty" "$TMPDIR/worktree"
     expect_status 1 "missing progress.md"
     expect_ran 0 "missing progress.md"
 
-    run_launcher "$folder" "$TMPDIR/missing"
+    run_launcher --whole-plan "$folder" "$TMPDIR/missing"
     expect_status 1 "missing worktree"
     expect_ran 0 "missing worktree"
 
     mkdir -p "$TMPDIR/plain"
-    run_launcher "$folder" "$TMPDIR/plain"
+    run_launcher --whole-plan "$folder" "$TMPDIR/plain"
     expect_status 1 "non git worktree"
     expect_ran 0 "non git worktree"
 
     mkdir -p "$TMPDIR/outside"
     cp "$folder/progress.md" "$TMPDIR/outside/progress.md"
-    run_launcher "$TMPDIR/outside" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$TMPDIR/outside" "$TMPDIR/worktree"
     expect_status 1 "outside git repo"
     expect_ran 0 "outside git repo"
 
-    run_launcher
+    run_launcher --whole-plan
     expect_status 64 "no argument"
     expect_ran 0 "no argument"
 
-    run_launcher --per-task
+    run_launcher
     expect_status 64 "per task without folder"
     expect_ran 0 "per task without folder"
 
     reset_fake
     export FAKE_RESULT=garbage
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "non json log line"
     expect_stdout "total: cost 1.5 usd, 1000 ms, 3 turns, 1 denials, 1 sessions"
     [[ ! -s "$TMPDIR/stderr" ]] || fail "unexpected stderr: $(< "$TMPDIR/stderr")"
 
     reset_fake
     printf -- '---\nrepo: demo\nbranch: fix/thing\nstatus: build\nwait: none\n---\n' > "$folder/progress.md"
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 0 "slash in branch"
     [[ $(log_list) =~ /demo-fix-thing-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.jsonl$ ]] || fail "bad log name: $(log_list)"
 
     reset_fake
     fake_round 1 build "user " "round 1 halts, trailing space"
     fake_round 2 build none "never reached"
-    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    run_launcher "$folder" "$TMPDIR/worktree"
     expect_status 0 "wait value with trailing space"
     expect_ran 1 "wait value with trailing space"
 
     reset_fake
     printf -- '---\nstatus: build\n---\n' > "$folder/progress.md"
-    run_launcher "$folder" "$TMPDIR/worktree"
+    run_launcher --whole-plan "$folder" "$TMPDIR/worktree"
     expect_status 1 "no repo or branch"
     expect_ran 0 "no repo or branch"
     grep -Fq 'repo or branch' "$TMPDIR/stderr" || fail "missing repo or branch message"
@@ -375,10 +375,10 @@ pkgs.runCommand "run-plan-headless-check"
     git -C "$TMPDIR/bare/.bare" worktree add -q "$TMPDIR/bare/main" main
     git -C "$TMPDIR/bare/.bare" worktree add -q -b feat "$TMPDIR/bare/feat"
     echo rule > "$TMPDIR/bare/CLAUDE.md"
-    run_launcher "$folder" "$TMPDIR/bare/feat"
+    run_launcher --whole-plan "$folder" "$TMPDIR/bare/feat"
     expect_status 0 "bare layout, CLAUDE.md above the worktrees"
     echo rule > "$TMPDIR/bare/main/CLAUDE.md"
-    run_launcher "$folder" "$TMPDIR/bare/feat"
+    run_launcher --whole-plan "$folder" "$TMPDIR/bare/feat"
     expect_status 1 "bare layout, main worktree has CLAUDE.md"
 
     touch $out

@@ -18,11 +18,11 @@ pkgs.writeShellApplication {
   excludeShellChecks = [ "SC2016" ];
   text = ''
     usage() {
-    	printf 'usage: \033[1m%s \033[0m[\033[35m--per-task\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--agent-wait <minute>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
+    	printf 'usage: \033[1m%s \033[0m[\033[35m--whole-plan\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--agent-wait <minute>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
     	exit 64
     }
 
-    per_task=0
+    per_task=1
     budget=20
     agent_wait=60
     allow_list=()
@@ -30,8 +30,8 @@ pkgs.writeShellApplication {
     agent_wait_pattern='^[1-9][0-9]*$'
     while [[ ''${1:-} == --* ]]; do
     	case $1 in
-    		--per-task)
-    			per_task=1
+    		--whole-plan)
+    			per_task=0
     			shift
     			;;
     		--budget)
