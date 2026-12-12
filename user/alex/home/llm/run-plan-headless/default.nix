@@ -1,7 +1,6 @@
 {
   pkgs,
   agentCommit,
-  budgetUsd ? 20,
 }:
 let
   allowlist = import ./allowlist.nix;
@@ -18,15 +17,37 @@ pkgs.writeShellApplication {
     ++ [ agentCommit ];
   excludeShellChecks = [ "SC2016" ];
   text = ''
+    usage() {
+    	printf 'usage: \033[1m%s \033[0m[\033[35m--per-task\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
+    	exit 64
+    }
+
     per_task=0
-    if [[ ''${1:-} == --per-task ]]; then
-    	per_task=1
-    	shift
-    fi
+    budget=20
+    allow_list=()
+    budget_pattern='^[0-9]+(\.[0-9]+)?$'
+    while [[ ''${1:-} == --* ]]; do
+    	case $1 in
+    		--per-task)
+    			per_task=1
+    			shift
+    			;;
+    		--budget)
+    			[[ $# -ge 2 && $2 =~ $budget_pattern && $2 =~ [1-9] ]] || usage
+    			budget=$2
+    			shift 2
+    			;;
+    		--allow)
+    			[[ $# -ge 2 && -n $2 ]] || usage
+    			allow_list+=("$2")
+    			shift 2
+    			;;
+    		*) usage ;;
+    	esac
+    done
 
     if [[ $# -lt 1 || $# -gt 2 ]]; then
-    	printf 'usage: \033[1m%s \033[0m[\033[35m--per-task\033[0m] \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
-    	exit 64
+    	usage
     fi
 
     refuse() {
@@ -146,7 +167,8 @@ pkgs.writeShellApplication {
     	--disallowedTools ScheduleWakeup
     	--allowedTools
     	${pkgs.lib.concatMapStringsSep "\n\t" pkgs.lib.escapeShellArg allowlist}
-    	--max-budget-usd ${toString budgetUsd}
+    	"''${allow_list[@]}"
+    	--max-budget-usd "$budget"
     	--output-format stream-json
     	--verbose
     )

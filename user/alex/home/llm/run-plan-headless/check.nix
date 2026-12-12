@@ -138,6 +138,80 @@ pkgs.runCommand "run-plan-headless-check"
     expect_stdout "total: cost 4.5 usd, 3000 ms, 9 turns, 3 denials, 3 sessions"
 
     reset_fake
+    run_launcher --budget 60 "$folder" "$TMPDIR/worktree"
+    expect_status 0 "budget plan mode"
+    argv=$(< "$fake_dir/argv")
+    expect_arg "--max-budget-usd 60"
+
+    reset_fake
+    fake_round 1 land none "round 1"
+    run_launcher --budget 1.5 --per-task "$folder" "$TMPDIR/worktree"
+    expect_status 0 "budget before per task"
+    argv=$(< "$fake_dir/argv")
+    expect_arg "--max-budget-usd 1.5"
+    expect_arg "-p /run-plan $folder --one-task"
+
+    reset_fake
+    fake_round 1 land none "round 1"
+    run_launcher --per-task --budget 60 "$folder" "$TMPDIR/worktree"
+    expect_status 0 "per task before budget"
+    argv=$(< "$fake_dir/argv")
+    expect_arg "--max-budget-usd 60"
+
+    reset_fake
+    for bad in abc 0 0.0 -5 1. .5 1e3 ""; do
+    	run_launcher --budget "$bad" "$folder" "$TMPDIR/worktree"
+    	expect_status 64 "bad budget: $bad"
+    	expect_ran 0 "bad budget: $bad"
+    done
+    run_launcher "$folder" "$TMPDIR/worktree" --budget 60
+    expect_status 64 "budget after folder"
+    expect_ran 0 "budget after folder"
+    run_launcher --budget
+    expect_status 64 "budget without value"
+    expect_ran 0 "budget without value"
+    run_launcher --per-task --budget
+    expect_status 64 "per task budget without value"
+    expect_ran 0 "per task budget without value"
+    run_launcher --budget 60
+    expect_status 64 "budget without folder"
+    expect_ran 0 "budget without folder"
+
+    reset_fake
+    run_launcher --allow 'Bash(cargo:*)' --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
+    expect_status 0 "allow plan mode"
+    argv=$(< "$fake_dir/argv")
+    [[ "$argv " == *" Bash(mkdir:*) Bash(cargo:*) Bash(just:*) --max-budget-usd "* ]] || fail "allow not after built-in list: $argv"
+
+    reset_fake
+    fake_round 1 land none "round 1"
+    run_launcher --allow 'Bash(cargo:*)' --per-task --budget 60 --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
+    expect_status 0 "allow per task, any order"
+    argv=$(< "$fake_dir/argv")
+    expect_arg "Bash(cargo:*)"
+    expect_arg "Bash(just:*)"
+    expect_arg "--max-budget-usd 60"
+
+    reset_fake
+    run_launcher "$folder" "$TMPDIR/worktree"
+    argv=$(< "$fake_dir/argv")
+    [[ "$argv " == *" Bash(mkdir:*) --max-budget-usd 20 "* ]] || fail "built-in list changed without allow: $argv"
+
+    reset_fake
+    run_launcher --allow
+    expect_status 64 "allow without value"
+    expect_ran 0 "allow without value"
+    run_launcher --allow "" "$folder" "$TMPDIR/worktree"
+    expect_status 64 "allow empty value"
+    expect_ran 0 "allow empty value"
+    run_launcher --per-task --allow
+    expect_status 64 "per task allow without value"
+    expect_ran 0 "per task allow without value"
+    run_launcher --bogus "$folder" "$TMPDIR/worktree"
+    expect_status 64 "unknown flag"
+    expect_ran 0 "unknown flag"
+
+    reset_fake
     fake_round 1 build none "round 1"
     fake_round 2 build user "round 2 halts"
     fake_round 3 build none "never reached"
