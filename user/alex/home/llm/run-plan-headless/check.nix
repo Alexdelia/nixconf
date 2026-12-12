@@ -11,6 +11,7 @@ pkgs.runCommand "run-plan-headless-check"
   }
   ''
     export HOME="$TMPDIR"
+    unset XDG_STATE_HOME
     git config --global user.name test
     git config --global user.email test@example.com
 
@@ -18,28 +19,64 @@ pkgs.runCommand "run-plan-headless-check"
     git init -q -b main "$TMPDIR/worktree"
     folder="$TMPDIR/state/branch/demo"
     mkdir -p "$folder"
-    touch "$folder/progress.md"
     state_root=$(realpath "$TMPDIR/state")
+    log_dir="$HOME/.local/state/run-plan-headless"
+
+    write_progress() {
+    	printf -- '---\nrepo: demo\nbranch: feat\nstatus: %s\nwait: %s\n---\n%s\n' "$1" "$2" "$3" > "$folder/progress.md"
+    }
 
     fake_dir="$TMPDIR/fake"
     mkdir -p "$fake_dir/bin"
     export FAKE_DIR="$fake_dir"
+    export FAKE_PROGRESS="$folder/progress.md"
     cat > "$fake_dir/bin/claude" <<'FAKE'
     #!${pkgs.runtimeShell}
     printf ' %s' "$@" > "$FAKE_DIR/argv"
     pwd > "$FAKE_DIR/cwd"
     command -v agent-commit > "$FAKE_DIR/agent-commit-path" || true
     echo ran >> "$FAKE_DIR/ran"
+    round=$(wc -l < "$FAKE_DIR/ran")
+    if [[ -f $FAKE_DIR/round-$round ]]; then
+    	cp "$FAKE_DIR/round-$round" "$FAKE_PROGRESS"
+    fi
     echo '{"type":"system"}'
-    echo '{"type":"result","result":"done","permission_denials":[{}]}'
-    exit 0
+    if [[ $FAKE_RESULT == ok ]]; then
+    	echo '{"type":"result","result":"done","total_cost_usd":1.5,"duration_ms":1000,"num_turns":3,"permission_denials":[{}]}'
+    elif [[ $FAKE_RESULT == garbage ]]; then
+    	echo '{"type":"result","result":"done","total_cost_usd":1.5,"duration_ms":1000,"num_turns":3,"permission_denials":[{}]}'
+    	echo 'not json'
+    elif [[ $FAKE_RESULT == error ]]; then
+    	echo '{"type":"result","subtype":"error_max_budget_usd","total_cost_usd":2,"duration_ms":500,"num_turns":1,"permission_denials":[]}'
+    fi
+    exit "$FAKE_EXIT"
     FAKE
     chmod +x "$fake_dir/bin/claude"
     export PATH="$fake_dir/bin:$PATH"
 
-    status=0
-    run-plan-headless "$folder" "$TMPDIR/worktree" > "$TMPDIR/stdout" || status=$?
-    [[ $status -eq 0 ]] || { echo "bad status: $status"; exit 1; }
+    reset_fake() {
+    	rm -rf "$fake_dir"/round-* "$log_dir"
+    	: > "$fake_dir/ran"
+    	export FAKE_RESULT=ok FAKE_EXIT=0
+    	write_progress build none initial
+    }
+    ran_count() { wc -l < "$fake_dir/ran"; }
+    fake_round() { printf -- '---\nrepo: demo\nbranch: feat\nstatus: %s\nwait: %s\n---\n%s\n' "$2" "$3" "$4" > "$fake_dir/round-$1"; }
+    fail() { echo "$1"; exit 1; }
+    run_launcher() {
+    	status=0
+    	run-plan-headless "$@" > "$TMPDIR/stdout" 2> "$TMPDIR/stderr" || status=$?
+    }
+    expect_status() { [[ $status -eq $1 ]] || fail "bad status: $status, want $1: $2"; }
+    expect_ran() { [[ $(ran_count) -eq $1 ]] || fail "bad ran count: $(ran_count), want $1: $2"; }
+    expect_stdout() { grep -Fxq -- "$1" "$TMPDIR/stdout" || { cat "$TMPDIR/stdout"; fail "missing stdout line: $1"; }; }
+    expect_stdout_part() { grep -Fq -- "$1" "$TMPDIR/stdout" || { cat "$TMPDIR/stdout"; fail "missing stdout part: $1"; }; }
+    log_list() { find "$log_dir" -maxdepth 1 -name '*.jsonl' | sort; }
+
+    reset_fake
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "plan mode"
+    expect_ran 1 "plan mode"
 
     argv=$(< "$fake_dir/argv")
     expect_arg() {
@@ -61,49 +98,170 @@ pkgs.runCommand "run-plan-headless-check"
     	expect_arg "$tool"
     done
 
-    [[ $(< "$fake_dir/cwd") == "$(realpath "$TMPDIR/worktree")" ]] || { echo "bad cwd: $(< "$fake_dir/cwd")"; exit 1; }
-    [[ -s "$fake_dir/agent-commit-path" ]] || { echo "agent-commit not on PATH"; exit 1; }
+    [[ $(< "$fake_dir/cwd") == "$(realpath "$TMPDIR/worktree")" ]] || fail "bad cwd: $(< "$fake_dir/cwd")"
+    [[ -s "$fake_dir/agent-commit-path" ]] || fail "agent-commit not on PATH"
 
-    log_count=$(find "$folder/task" -maxdepth 1 -name 'headless-*.jsonl' | wc -l)
-    [[ $log_count -eq 1 ]] || { echo "bad log count: $log_count"; exit 1; }
-    log=$(find "$folder/task" -maxdepth 1 -name 'headless-*.jsonl')
-    [[ $(wc -l < "$log") -eq 2 ]] || { echo "bad log content"; exit 1; }
-    [[ $log =~ headless-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.jsonl$ ]] || { echo "bad log name: $log"; exit 1; }
+    log=$(log_list)
+    [[ $(wc -l <<< "$log") -eq 1 ]] || fail "bad log count: $log"
+    [[ $log =~ /run-plan-headless/demo-feat-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.jsonl$ ]] || fail "bad log name: $log"
+    [[ $(wc -l < "$log") -eq 2 ]] || fail "bad log content"
+    [[ ! -e $folder/task ]] || fail "log written under the llm-state folder"
+    expect_stdout "log: $log"
+    expect_stdout "done"
+    expect_stdout "session plan: cost 1.5 usd, 1000 ms, 3 turns, 1 denials"
+    expect_stdout "total: cost 1.5 usd, 1000 ms, 3 turns, 1 denials, 1 sessions"
 
-    grep -Fxq 'done' "$TMPDIR/stdout" || { echo "missing result text"; exit 1; }
-    grep -Fxq 'permission denials: 1' "$TMPDIR/stdout" || { echo "missing denial count"; exit 1; }
+    reset_fake
+    export XDG_STATE_HOME="$TMPDIR/xdg"
+    log_dir="$XDG_STATE_HOME/run-plan-headless"
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "xdg state home"
+    [[ $(log_list | wc -l) -eq 1 ]] || fail "log not under XDG_STATE_HOME"
+    unset XDG_STATE_HOME
+    log_dir="$HOME/.local/state/run-plan-headless"
 
-    ran_count() { wc -l < "$fake_dir/ran"; }
+    reset_fake
+    fake_round 1 build none "round 1"
+    fake_round 2 build none "round 2"
+    fake_round 3 land none "round 3"
+    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    expect_status 0 "per task until land"
+    expect_ran 3 "per task until land"
+    argv=$(< "$fake_dir/argv")
+    expect_arg "-p /run-plan $folder --one-task"
+    expect_arg "--max-budget-usd 20"
+    [[ $(log_list | wc -l) -eq 3 ]] || fail "bad per task log count"
+    for round in 1 2 3; do
+    	[[ $(log_list | grep -c -- "-$round\.jsonl$") -eq 1 ]] || fail "missing log of round $round"
+    done
+    expect_stdout "session 2: cost 1.5 usd, 1000 ms, 3 turns, 1 denials"
+    expect_stdout "total: cost 4.5 usd, 3000 ms, 9 turns, 3 denials, 3 sessions"
 
+    reset_fake
+    fake_round 1 build none "round 1"
+    fake_round 2 build user "round 2 halts"
+    fake_round 3 build none "never reached"
+    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    expect_status 0 "per task wait user"
+    expect_ran 2 "per task wait user"
+
+    reset_fake
+    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    expect_status 1 "per task no progress"
+    expect_ran 1 "per task no progress"
+    grep -Fq 'unchanged' "$TMPDIR/stderr" || fail "missing unchanged message"
+
+    reset_fake
+    export FAKE_EXIT=3
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 3 "plan mode claude failure"
+    expect_stdout "done"
+
+    reset_fake
+    export FAKE_EXIT=3
+    fake_round 1 build none "round 1"
+    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    expect_status 3 "per task claude failure"
+    expect_ran 1 "per task claude failure"
+
+    reset_fake
+    export FAKE_RESULT=none
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "no result event"
+    expect_stdout "session plan: no result event"
+    expect_stdout "total: cost 0.0 usd, 0 ms, 0 turns, 0 denials, 0 sessions"
+
+    reset_fake
+    export FAKE_RESULT=error
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "error result event"
+    expect_stdout "error_max_budget_usd"
+    expect_stdout "session plan: cost 2.0 usd, 500 ms, 1 turns, 0 denials"
+
+    reset_fake
+    git init -q -b main "$TMPDIR/main"
+    git -C "$TMPDIR/main" commit -q --allow-empty -m init
+    echo rule > "$TMPDIR/main/CLAUDE.md"
+    git -C "$TMPDIR/main" worktree add -q -b feat "$TMPDIR/linked"
+    run_launcher "$folder" "$TMPDIR/linked"
+    expect_status 1 "worktree without CLAUDE.md"
+    expect_ran 0 "worktree without CLAUDE.md"
+    grep -Fq 'CLAUDE.md' "$TMPDIR/stderr" || fail "missing CLAUDE.md message"
+    run_launcher "$folder" "$TMPDIR/main"
+    expect_status 0 "main worktree with CLAUDE.md"
+    ln -s "$TMPDIR/main/CLAUDE.md" "$TMPDIR/linked/CLAUDE.md"
+    run_launcher "$folder" "$TMPDIR/linked"
+    expect_status 0 "worktree with linked CLAUDE.md"
+
+    reset_fake
     mkdir -p "$TMPDIR/state/branch/empty"
-    before=$(ran_count)
-    status=0
-    run-plan-headless "$TMPDIR/state/branch/empty" "$TMPDIR/worktree" > /dev/null 2>&1 || status=$?
-    [[ $status -eq 1 ]] || { echo "missing progress.md status: $status"; exit 1; }
-    [[ $(ran_count) -eq $before ]] || { echo "claude ran without progress.md"; exit 1; }
+    run_launcher "$TMPDIR/state/branch/empty" "$TMPDIR/worktree"
+    expect_status 1 "missing progress.md"
+    expect_ran 0 "missing progress.md"
 
-    status=0
-    run-plan-headless "$folder" "$TMPDIR/missing" > /dev/null 2>&1 || status=$?
-    [[ $status -eq 1 ]] || { echo "missing worktree status: $status"; exit 1; }
-    [[ $(ran_count) -eq $before ]] || { echo "claude ran without worktree"; exit 1; }
+    run_launcher "$folder" "$TMPDIR/missing"
+    expect_status 1 "missing worktree"
+    expect_ran 0 "missing worktree"
 
     mkdir -p "$TMPDIR/plain"
-    status=0
-    run-plan-headless "$folder" "$TMPDIR/plain" > /dev/null 2>&1 || status=$?
-    [[ $status -eq 1 ]] || { echo "non git worktree status: $status"; exit 1; }
-    [[ $(ran_count) -eq $before ]] || { echo "claude ran in non git dir"; exit 1; }
+    run_launcher "$folder" "$TMPDIR/plain"
+    expect_status 1 "non git worktree"
+    expect_ran 0 "non git worktree"
 
     mkdir -p "$TMPDIR/outside"
-    touch "$TMPDIR/outside/progress.md"
-    status=0
-    run-plan-headless "$TMPDIR/outside" "$TMPDIR/worktree" > /dev/null 2>&1 || status=$?
-    [[ $status -eq 1 ]] || { echo "outside git repo status: $status"; exit 1; }
-    [[ $(ran_count) -eq $before ]] || { echo "claude ran outside git repo"; exit 1; }
+    cp "$folder/progress.md" "$TMPDIR/outside/progress.md"
+    run_launcher "$TMPDIR/outside" "$TMPDIR/worktree"
+    expect_status 1 "outside git repo"
+    expect_ran 0 "outside git repo"
 
-    status=0
-    run-plan-headless > /dev/null 2>&1 || status=$?
-    [[ $status -eq 64 ]] || { echo "bad usage status: $status"; exit 1; }
-    [[ $(ran_count) -eq $before ]] || { echo "claude ran on usage error"; exit 1; }
+    run_launcher
+    expect_status 64 "no argument"
+    expect_ran 0 "no argument"
+
+    run_launcher --per-task
+    expect_status 64 "per task without folder"
+    expect_ran 0 "per task without folder"
+
+    reset_fake
+    export FAKE_RESULT=garbage
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "non json log line"
+    expect_stdout "total: cost 1.5 usd, 1000 ms, 3 turns, 1 denials, 1 sessions"
+    [[ ! -s "$TMPDIR/stderr" ]] || fail "unexpected stderr: $(< "$TMPDIR/stderr")"
+
+    reset_fake
+    printf -- '---\nrepo: demo\nbranch: fix/thing\nstatus: build\nwait: none\n---\n' > "$folder/progress.md"
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "slash in branch"
+    [[ $(log_list) =~ /demo-fix-thing-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}\.jsonl$ ]] || fail "bad log name: $(log_list)"
+
+    reset_fake
+    fake_round 1 build "user " "round 1 halts, trailing space"
+    fake_round 2 build none "never reached"
+    run_launcher --per-task "$folder" "$TMPDIR/worktree"
+    expect_status 0 "wait value with trailing space"
+    expect_ran 1 "wait value with trailing space"
+
+    reset_fake
+    printf -- '---\nstatus: build\n---\n' > "$folder/progress.md"
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 1 "no repo or branch"
+    expect_ran 0 "no repo or branch"
+    grep -Fq 'repo or branch' "$TMPDIR/stderr" || fail "missing repo or branch message"
+
+    reset_fake
+    git init -q -b main "$TMPDIR/seed"
+    git -C "$TMPDIR/seed" commit -q --allow-empty -m init
+    mkdir "$TMPDIR/bare"
+    git clone -q --bare "$TMPDIR/seed" "$TMPDIR/bare/.bare"
+    git -C "$TMPDIR/bare/.bare" worktree add -q "$TMPDIR/bare/main" main
+    git -C "$TMPDIR/bare/.bare" worktree add -q -b feat "$TMPDIR/bare/feat"
+    echo rule > "$TMPDIR/bare/CLAUDE.md"
+    run_launcher "$folder" "$TMPDIR/bare/feat"
+    expect_status 0 "bare layout, CLAUDE.md above the worktrees"
+    echo rule > "$TMPDIR/bare/main/CLAUDE.md"
+    run_launcher "$folder" "$TMPDIR/bare/feat"
+    expect_status 1 "bare layout, main worktree has CLAUDE.md"
 
     touch $out
   ''

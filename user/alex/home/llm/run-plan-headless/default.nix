@@ -3,6 +3,9 @@
   agentCommit,
   budgetUsd ? 20,
 }:
+let
+  allowlist = import ./allowlist.nix;
+in
 pkgs.writeShellApplication {
   name = "run-plan-headless";
   runtimeInputs =
@@ -13,9 +16,16 @@ pkgs.writeShellApplication {
       uutils-coreutils-noprefix
     ]
     ++ [ agentCommit ];
+  excludeShellChecks = [ "SC2016" ];
   text = ''
+    per_task=0
+    if [[ ''${1:-} == --per-task ]]; then
+    	per_task=1
+    	shift
+    fi
+
     if [[ $# -lt 1 || $# -gt 2 ]]; then
-    	printf 'usage: \033[1m%s \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
+    	printf 'usage: \033[1m%s \033[0m[\033[35m--per-task\033[0m] \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
     	exit 64
     fi
 
@@ -24,12 +34,88 @@ pkgs.writeShellApplication {
     	exit 1
     }
 
+    frontmatter_value() {
+    	local key=$1 file=$2 line value in_frontmatter=0
+    	while IFS= read -r line; do
+    		if [[ $line == --- ]]; then
+    			if [[ $in_frontmatter -eq 1 ]]; then
+    				return 0
+    			fi
+    			in_frontmatter=1
+    		elif [[ $in_frontmatter -eq 1 && $line == "$key:"* ]]; then
+    			value=''${line#"$key:"}
+    			value=''${value#"''${value%%[![:space:]]*}"}
+    			printf '%s\n' "''${value%"''${value##*[![:space:]]}"}"
+    			return 0
+    		fi
+    	done < "$file"
+    }
+
     summarize() {
-    	local result
-    	result=$(jaq -c 'select(.type == "result")' "$1" | tail -n 1)
-    	[[ -n $result ]] || return 0
-    	jaq -r '.result' <<< "$result"
-    	jaq -r '"permission denials: \(.permission_denials | length)"' <<< "$result"
+    	local label=$1 log=$2 result
+    	result=$(jaq -c 'select(.type == "result")' "$log" 2> /dev/null | tail -n 1) || true
+    	if [[ -z $result ]]; then
+    		printf 'session %s: no result event\n' "$label"
+    		return 0
+    	fi
+    	jaq -r '.result // .subtype' <<< "$result"
+    	jaq -r --arg label "$label" 'def usd: . * 100 | round / 100; "session \($label): cost \(.total_cost_usd // 0 | usd) usd, \(.duration_ms // 0) ms, \(.num_turns // 0) turns, \(.permission_denials // [] | length) denials"' <<< "$result"
+    }
+
+    summarize_total() {
+    	local log
+    	for log in "$@"; do
+    		jaq -c 'select(.type == "result")' "$log" 2> /dev/null || true
+    	done | jaq -rs 'def usd: . * 100 | round / 100; def sum(f): map(f) | add // 0; "total: cost \(sum(.total_cost_usd // 0) | usd) usd, \(sum(.duration_ms // 0)) ms, \(sum(.num_turns // 0)) turns, \(sum(.permission_denials // [] | length)) denials, \(length) sessions"' || true
+    }
+
+    run_session() {
+    	local label=$1 prompt=$2 log="$log_stem$3.jsonl"
+    	printf 'log: %s\n' "$log"
+    	session_status=0
+    	claude -p "$prompt" "''${claude_flag[@]}" > "$log" || session_status=$?
+    	log_list+=("$log")
+    	summarize "$label" "$log"
+    }
+
+    progress_halted() {
+    	[[ $(frontmatter_value wait "$folder/progress.md") == user || $(frontmatter_value status "$folder/progress.md") == land ]]
+    }
+
+    run_per_task() {
+    	local round=1 progress_before
+    	while true; do
+    		progress_before=$(< "$folder/progress.md")
+    		run_session "$round" "/run-plan $folder --one-task" "-$round"
+    		if [[ $session_status -ne 0 ]] || progress_halted; then
+    			return 0
+    		fi
+    		if [[ $(< "$folder/progress.md") == "$progress_before" ]]; then
+    			printf 'run-plan-headless: round %s left progress.md unchanged\n' "$round" >&2
+    			session_status=1
+    			return 0
+    		fi
+    		round=$((round + 1))
+    	done
+    }
+
+    rule_holder_of() {
+    	local self line path='''
+    	self=$(realpath "$1")
+    	while IFS= read -r line; do
+    		if [[ $line == "worktree "* ]]; then
+    			path=''${line#worktree }
+    		elif [[ $line == bare ]]; then
+    			path='''
+    		elif [[ -z $line && -n $path ]]; then
+    			if [[ $path != "$self" && -f $path/CLAUDE.md ]]; then
+    				printf '%s\n' "$path"
+    				return 0
+    			fi
+    			path='''
+    		fi
+    	done < <(git -C "$1" worktree list --porcelain; echo)
+    	return 0
     }
 
     [[ -f $1/progress.md ]] || refuse "no progress.md in $1"
@@ -38,41 +124,28 @@ pkgs.writeShellApplication {
     [[ -d $worktree ]] || refuse "no worktree at $worktree"
     git -C "$worktree" rev-parse --is-inside-work-tree > /dev/null 2>&1 || refuse "not a git work tree: $worktree"
 
+    rule_holder=$(rule_holder_of "$worktree")
+    if [[ -n $rule_holder && ! -f $worktree/CLAUDE.md ]]; then
+    	refuse "$rule_holder has a CLAUDE.md, $worktree has none: link it into the worktree"
+    fi
+
     folder=$(realpath "$1")
     state_root=$(git -C "$folder" rev-parse --show-toplevel 2> /dev/null) || refuse "not in a git repo: $folder"
 
-    mkdir -p "$folder/task"
-    log="$folder/task/headless-$(date +%Y-%m-%d-%H%M%S).jsonl"
+    repo=$(frontmatter_value repo "$folder/progress.md")
+    branch=$(frontmatter_value branch "$folder/progress.md")
+    [[ -n $repo && -n $branch ]] || refuse "progress.md has no repo or branch in $folder"
+
+    log_dir=''${XDG_STATE_HOME:-$HOME/.local/state}/run-plan-headless
+    mkdir -p "$log_dir"
+    log_stem="$log_dir/$repo-''${branch//\//-}-$(date +%Y-%m-%d-%H%M%S)"
 
     claude_flag=(
-    	-p "/run-plan $folder"
     	--permission-mode acceptEdits
     	--add-dir "$state_root"
     	--disallowedTools ScheduleWakeup
     	--allowedTools
-    	Read
-    	Edit
-    	Write
-    	Glob
-    	Grep
-    	Agent
-    	Skill
-    	'Bash(git:*)'
-    	'Bash(nix build:*)'
-    	'Bash(nix flake check:*)'
-    	'Bash(nix eval:*)'
-    	'Bash(nix run:*)'
-    	'Bash(agent-commit:*)'
-    	'Bash(llm-state-status:*)'
-    	'Bash(fd:*)'
-    	'Bash(rg:*)'
-    	'Bash(ls:*)'
-    	'Bash(cat:*)'
-    	'Bash(head:*)'
-    	'Bash(tail:*)'
-    	'Bash(wc:*)'
-    	'Bash(diff:*)'
-    	'Bash(mkdir:*)'
+    	${pkgs.lib.concatMapStringsSep "\n\t" pkgs.lib.escapeShellArg allowlist}
     	--max-budget-usd ${toString budgetUsd}
     	--output-format stream-json
     	--verbose
@@ -80,10 +153,15 @@ pkgs.writeShellApplication {
 
     cd "$worktree"
 
-    status=0
-    claude "''${claude_flag[@]}" > "$log" || status=$?
+    log_list=()
+    session_status=0
+    if [[ $per_task -eq 1 ]]; then
+    	run_per_task
+    else
+    	run_session plan "/run-plan $folder" ""
+    fi
 
-    summarize "$log" || true
-    exit "$status"
+    summarize_total "''${log_list[@]}"
+    exit "$session_status"
   '';
 }
