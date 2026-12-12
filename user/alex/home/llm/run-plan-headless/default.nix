@@ -18,14 +18,16 @@ pkgs.writeShellApplication {
   excludeShellChecks = [ "SC2016" ];
   text = ''
     usage() {
-    	printf 'usage: \033[1m%s \033[0m[\033[35m--per-task\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
+    	printf 'usage: \033[1m%s \033[0m[\033[35m--per-task\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--agent-wait <minute>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
     	exit 64
     }
 
     per_task=0
     budget=20
+    agent_wait=60
     allow_list=()
     budget_pattern='^[0-9]+(\.[0-9]+)?$'
+    agent_wait_pattern='^[1-9][0-9]*$'
     while [[ ''${1:-} == --* ]]; do
     	case $1 in
     		--per-task)
@@ -35,6 +37,11 @@ pkgs.writeShellApplication {
     		--budget)
     			[[ $# -ge 2 && $2 =~ $budget_pattern && $2 =~ [1-9] ]] || usage
     			budget=$2
+    			shift 2
+    			;;
+    		--agent-wait)
+    			[[ $# -ge 2 && $2 =~ $agent_wait_pattern ]] || usage
+    			agent_wait=$2
     			shift 2
     			;;
     		--allow)
@@ -94,7 +101,7 @@ pkgs.writeShellApplication {
     	local label=$1 prompt=$2 log="$log_stem$3.jsonl"
     	printf 'log: %s\n' "$log"
     	session_status=0
-    	claude -p "$prompt" "''${claude_flag[@]}" > "$log" || session_status=$?
+    	CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$((agent_wait * 60000)) claude -p "$prompt" "''${claude_flag[@]}" > "$log" || session_status=$?
     	log_list+=("$log")
     	summarize "$label" "$log"
     }

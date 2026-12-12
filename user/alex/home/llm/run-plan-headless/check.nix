@@ -36,6 +36,7 @@ pkgs.runCommand "run-plan-headless-check"
     pwd > "$FAKE_DIR/cwd"
     command -v agent-commit > "$FAKE_DIR/agent-commit-path" || true
     echo ran >> "$FAKE_DIR/ran"
+    printf '%s\n' "$CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS" >> "$FAKE_DIR/ceiling"
     round=$(wc -l < "$FAKE_DIR/ran")
     if [[ -f $FAKE_DIR/round-$round ]]; then
     	cp "$FAKE_DIR/round-$round" "$FAKE_PROGRESS"
@@ -55,7 +56,7 @@ pkgs.runCommand "run-plan-headless-check"
     export PATH="$fake_dir/bin:$PATH"
 
     reset_fake() {
-    	rm -rf "$fake_dir"/round-* "$log_dir"
+    	rm -rf "$fake_dir"/round-* "$fake_dir/ceiling" "$log_dir"
     	: > "$fake_dir/ran"
     	export FAKE_RESULT=ok FAKE_EXIT=0
     	write_progress build none initial
@@ -77,6 +78,10 @@ pkgs.runCommand "run-plan-headless-check"
     run_launcher "$folder" "$TMPDIR/worktree"
     expect_status 0 "plan mode"
     expect_ran 1 "plan mode"
+    expect_ceiling() {
+    	[[ $(wc -l < "$fake_dir/ceiling") -eq $1 && $(sort -u "$fake_dir/ceiling") == "$2" ]] || fail "bad background wait ceiling: $(tr '\n' ' ' < "$fake_dir/ceiling")"
+    }
+    expect_ceiling 1 3600000
 
     argv=$(< "$fake_dir/argv")
     expect_arg() {
@@ -127,6 +132,7 @@ pkgs.runCommand "run-plan-headless-check"
     run_launcher --per-task "$folder" "$TMPDIR/worktree"
     expect_status 0 "per task until land"
     expect_ran 3 "per task until land"
+    expect_ceiling 3 3600000
     argv=$(< "$fake_dir/argv")
     expect_arg "-p /run-plan $folder --one-task"
     expect_arg "--max-budget-usd 20"
@@ -176,6 +182,34 @@ pkgs.runCommand "run-plan-headless-check"
     run_launcher --budget 60
     expect_status 64 "budget without folder"
     expect_ran 0 "budget without folder"
+
+    reset_fake
+    run_launcher --agent-wait 90 "$folder" "$TMPDIR/worktree"
+    expect_status 0 "agent wait plan mode"
+    expect_ceiling 1 5400000
+
+    reset_fake
+    fake_round 1 build none "round 1"
+    fake_round 2 land none "round 2"
+    run_launcher --per-task --agent-wait 90 "$folder" "$TMPDIR/worktree"
+    expect_status 0 "agent wait per task"
+    expect_ceiling 2 5400000
+
+    reset_fake
+    for bad in abc 0 00 -5 1.5 1e3 07 ""; do
+    	run_launcher --agent-wait "$bad" "$folder" "$TMPDIR/worktree"
+    	expect_status 64 "bad agent wait: $bad"
+    	expect_ran 0 "bad agent wait: $bad"
+    done
+    run_launcher --agent-wait
+    expect_status 64 "agent wait without value"
+    expect_ran 0 "agent wait without value"
+    run_launcher --per-task --agent-wait
+    expect_status 64 "per task agent wait without value"
+    expect_ran 0 "per task agent wait without value"
+    run_launcher "$folder" "$TMPDIR/worktree" --agent-wait 90
+    expect_status 64 "agent wait after folder"
+    expect_ran 0 "agent wait after folder"
 
     reset_fake
     run_launcher --allow 'Bash(cargo:*)' --allow 'Bash(just:*)' "$folder" "$TMPDIR/worktree"
