@@ -47,6 +47,9 @@ pkgs.runCommand "run-plan-headless-check"
     elif [[ $FAKE_RESULT == garbage ]]; then
     	echo '{"type":"result","result":"done","total_cost_usd":1.5,"duration_ms":1000,"num_turns":3,"permission_denials":[{}]}'
     	echo 'not json'
+    elif [[ $FAKE_RESULT == resumed ]]; then
+    	echo '{"type":"result","result":"waiting","total_cost_usd":1,"duration_ms":400,"num_turns":2,"permission_denials":[{}]}'
+    	echo '{"type":"result","result":"done","total_cost_usd":3,"duration_ms":600,"num_turns":4,"permission_denials":[]}'
     elif [[ $FAKE_RESULT == error ]]; then
     	echo '{"type":"result","subtype":"error_max_budget_usd","total_cost_usd":2,"duration_ms":500,"num_turns":1,"permission_denials":[]}'
     fi
@@ -285,6 +288,13 @@ pkgs.runCommand "run-plan-headless-check"
     expect_status 0 "error result event"
     expect_stdout "error_max_budget_usd"
     expect_stdout "session plan: cost 2.0 usd, 500 ms, 1 turns, 0 denials"
+
+    reset_fake
+    export FAKE_RESULT=resumed
+    run_launcher "$folder" "$TMPDIR/worktree"
+    expect_status 0 "resumed session"
+    expect_stdout "session plan: cost 3.0 usd, 1000 ms, 6 turns, 1 denials"
+    expect_stdout "total: cost 3.0 usd, 1000 ms, 6 turns, 1 denials, 1 sessions"
 
     reset_fake
     git init -q -b main "$TMPDIR/main"

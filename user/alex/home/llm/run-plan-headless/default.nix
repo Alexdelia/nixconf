@@ -79,31 +79,34 @@ pkgs.writeShellApplication {
     	done < "$file"
     }
 
+    session_metric_of() {
+    	jaq -c 'select(.type == "result")' "$1" 2> /dev/null | jaq -sc 'if length == 0 then empty else {result: (last.result // last.subtype), cost: (last.total_cost_usd // 0), duration_ms: (map(.duration_ms // 0) | add), turns: (map(.num_turns // 0) | add), denials: (map(.permission_denials // [] | length) | add)} end'
+    }
+
     summarize() {
-    	local label=$1 log=$2 result
-    	result=$(jaq -c 'select(.type == "result")' "$log" 2> /dev/null | tail -n 1) || true
-    	if [[ -z $result ]]; then
+    	local label=$1 metric=$2
+    	if [[ -z $metric ]]; then
     		printf 'session %s: no result event\n' "$label"
     		return 0
     	fi
-    	jaq -r '.result // .subtype' <<< "$result"
-    	jaq -r --arg label "$label" 'def usd: . * 100 | round / 100; "session \($label): cost \(.total_cost_usd // 0 | usd) usd, \(.duration_ms // 0) ms, \(.num_turns // 0) turns, \(.permission_denials // [] | length) denials"' <<< "$result"
+    	jaq -r '.result' <<< "$metric"
+    	jaq -r --arg label "$label" 'def usd: . * 100 | round / 100; "session \($label): cost \(.cost | usd) usd, \(.duration_ms) ms, \(.turns) turns, \(.denials) denials"' <<< "$metric"
     }
 
     summarize_total() {
-    	local log
-    	for log in "$@"; do
-    		jaq -c 'select(.type == "result")' "$log" 2> /dev/null || true
-    	done | jaq -rs 'def usd: . * 100 | round / 100; def sum(f): map(f) | add // 0; "total: cost \(sum(.total_cost_usd // 0) | usd) usd, \(sum(.duration_ms // 0)) ms, \(sum(.num_turns // 0)) turns, \(sum(.permission_denials // [] | length)) denials, \(length) sessions"' || true
+    	printf '%s\n' "$@" | jaq -rs 'def usd: . * 100 | round / 100; def sum(f): map(f) | add // 0; "total: cost \(sum(.cost) | usd) usd, \(sum(.duration_ms)) ms, \(sum(.turns)) turns, \(sum(.denials)) denials, \(length) sessions"' || true
     }
 
     run_session() {
-    	local label=$1 prompt=$2 log="$log_stem$3.jsonl"
+    	local label=$1 prompt=$2 log="$log_stem$3.jsonl" metric
     	printf 'log: %s\n' "$log"
     	session_status=0
     	CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$((agent_wait * 60000)) claude -p "$prompt" "''${claude_flag[@]}" > "$log" || session_status=$?
-    	log_list+=("$log")
-    	summarize "$label" "$log"
+    	metric=$(session_metric_of "$log") || true
+    	if [[ -n $metric ]]; then
+    		metric_list+=("$metric")
+    	fi
+    	summarize "$label" "$metric"
     }
 
     progress_halted() {
@@ -182,7 +185,7 @@ pkgs.writeShellApplication {
 
     cd "$worktree"
 
-    log_list=()
+    metric_list=()
     session_status=0
     if [[ $per_task -eq 1 ]]; then
     	run_per_task
@@ -190,7 +193,7 @@ pkgs.writeShellApplication {
     	run_session plan "/run-plan $folder" ""
     fi
 
-    summarize_total "''${log_list[@]}"
+    summarize_total "''${metric_list[@]}"
     exit "$session_status"
   '';
 }
