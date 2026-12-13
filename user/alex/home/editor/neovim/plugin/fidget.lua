@@ -3,10 +3,6 @@ require("fidget").setup({
 	progress = {
 		suppress_on_insert = true,
 
-		ignore = {
-			"Github Copilot",
-		},
-
 		display = {
 			-- TODO: change default style
 			progress_style = "WarningMsg", -- in-progress lsp tasks

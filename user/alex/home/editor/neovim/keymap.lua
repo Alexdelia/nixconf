@@ -68,9 +68,6 @@ local mapping_by_mode = {
 
 		-- ctrl+/ to comment current line
 		["<C-/>"] = "<C-o>:norm gcc<CR>",
-
-		-- accept first word of github copilot suggestion
-		["<C-y>"] = "<cmd>AcceptOneWord<CR>",
 	},
 	-- # visual mode keymaps
 	v = {

@@ -61,7 +61,6 @@
     in
     builtins.elem name (
       [
-        "copilot.vim"
         "slack"
       ]
       ++ (

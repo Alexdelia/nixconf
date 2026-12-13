@@ -144,11 +144,6 @@ with pkgs.vimPlugins;
   cmp-nvim-lsp
   cmp-path
   cmp-buffer
-  {
-    plugin = copilot-vim;
-    type = "lua";
-    config = builtins.readFile ./copilot.lua;
-  }
   luasnip
 
   ## motion
