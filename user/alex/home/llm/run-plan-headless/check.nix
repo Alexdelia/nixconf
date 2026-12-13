@@ -280,6 +280,8 @@ pkgs.runCommand "run-plan-headless-check"
     run_launcher
     expect_status 64 "no argument"
     expect_no_run "no argument"
+    grep -Fq -- '--model <model>' "$TMPDIR/stdout" || fail "usage does not name --model: $(< "$TMPDIR/stdout")"
+    grep -Fq -- '--per-task' "$TMPDIR/stdout" && fail "usage still names --per-task"
 
     reset_fake
     export FAKE_RESULT=garbage
