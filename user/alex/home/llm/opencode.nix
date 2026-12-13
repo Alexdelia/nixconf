@@ -9,6 +9,10 @@ in
     settings = {
       model = model.ref;
       update = "disable";
+      compaction = {
+        buffer = "70%";
+        keep.tokens = 30000;
+      };
     };
     validateFiles.config = true;
   };
