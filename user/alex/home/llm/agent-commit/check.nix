@@ -7,6 +7,8 @@ pkgs.runCommand "agent-commit-check"
     ];
   }
   ''
+    unset CLAUDECODE OPENCODE AGENT_MODEL
+
     export HOME="$TMPDIR"
     git config --global user.name test
     git config --global user.email test@example.com
@@ -48,14 +50,33 @@ pkgs.runCommand "agent-commit-check"
     [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad message"; exit 1; }
 
     stage_change
-    agent-commit 'feat: one argument'
-    expected=$'feat: one argument\n\nCo-Authored-By: DeepSeek V4.1 Flash 1017'
-    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad default model"; exit 1; }
+    OPENCODE=1 agent-commit 'feat: opencode model'
+    expected=$'feat: opencode model\n\nCo-Authored-By: DeepSeek V4.1 Flash 1017'
+    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad opencode model"; exit 1; }
 
     stage_change
-    AGENT_MODEL='Claude Code' agent-commit 'feat: model from env'
+    CLAUDECODE=1 agent-commit 'feat: claude code model'
+    expected=$'feat: claude code model\n\nCo-Authored-By: Opus 5.5'
+    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad claude code model"; exit 1; }
+
+    stage_change
+    CLAUDECODE=1 OPENCODE=1 agent-commit 'feat: both markers'
+    expected=$'feat: both markers\n\nCo-Authored-By: Opus 5.5'
+    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad both markers model"; exit 1; }
+
+    stage_change
+    AGENT_MODEL='Claude Code' OPENCODE=1 agent-commit 'feat: model from env'
     expected=$'feat: model from env\n\nCo-Authored-By: Claude Code'
     [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad env model"; exit 1; }
+
+    stage_change
+    before=$(commit_count)
+    if agent-commit 'feat: no harness marker'; then
+    	echo "accepted no harness marker"
+    	exit 1
+    fi
+    [[ $(commit_count) -eq $before ]] || { echo "committed no harness marker"; exit 1; }
+    git reset -q
 
     expect_commit 'fix: `a::b` path' "Opus 5.5"
     expect_commit 'dep: nix flake update' "Opus 5.5"

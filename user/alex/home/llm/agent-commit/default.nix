@@ -3,11 +3,22 @@ pkgs.writeShellApplication {
   name = "agent-commit";
   runtimeInputs = with pkgs; [ git ];
   text = ''
-    default_model='DeepSeek V4.1 Flash 1017'
+    harness_model() {
+    	if [[ -n ''${CLAUDECODE:-} ]]; then
+    		printf 'Opus 5.5'
+    	elif [[ -n ''${OPENCODE:-} ]]; then
+    		printf 'DeepSeek V4.1 Flash 1017'
+    	else
+    		return 1
+    	fi
+    }
 
     case $# in
     	1)
-    		model=''${AGENT_MODEL:-$default_model}
+    		model=''${AGENT_MODEL:-$(harness_model)} || {
+    			printf 'agent-commit: no harness marker, set AGENT_MODEL or pass <model> <subject>\n' >&2
+    			exit 1
+    		}
     		subject=$1
     		;;
     	2)
