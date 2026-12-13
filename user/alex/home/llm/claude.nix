@@ -6,10 +6,44 @@
 }:
 let
   home = config.home.homeDirectory;
+  homeFromRoot = lib.removePrefix "/" home;
   llmGuide = "${home}/p/llm-guide";
   configDir = "${home}/.claude";
   cfg = config.programs.claude-code;
   statusLine = import ./status-line { inherit lib pkgs; };
+  settings = {
+    effortLevel = "high";
+    modelSettings = {
+      claude-fable-5-1.effortLevel = "xhigh";
+      claude-opus-5.effortLevel = "high";
+      claude-opus-5-5.effortLevel = "high";
+      claude-opus-5-5.autoCompactWindow = "auto";
+    };
+    tui = "fullscreen";
+    skipWorkflowUsageWarning = true;
+    skipAutoPermissionPrompt = true;
+    statusLine = {
+      type = "command";
+      command = "${statusLine}/bin/claude-status-line";
+      padding = 0;
+    };
+    permissions = {
+      allow = [
+        "Read(//${homeFromRoot}/p/llm-state/**)"
+        "Edit(//${homeFromRoot}/p/llm-state/**)"
+        "Read(//${homeFromRoot}/p/llm-guide/**)"
+        "Edit(//${homeFromRoot}/p/llm-guide/**)"
+      ];
+      additionalDirectories = [
+        "${home}/p/llm-state"
+        "${home}/p/llm-guide"
+      ];
+    };
+  };
+  drift = import ./claude-drift {
+    inherit pkgs settings;
+    settingsPath = "${configDir}/settings.json";
+  };
 in
 {
   assertions = [
@@ -24,36 +58,10 @@ in
     mutableSettings = true;
     inherit configDir;
 
-    settings = {
-      effortLevel = "high";
-      modelSettings = {
-        claude-fable-5-1.effortLevel = "xhigh";
-        claude-opus-5.effortLevel = "high";
-        claude-opus-5-5.effortLevel = "high";
-        claude-opus-5-5.autoCompactWindow = "auto";
-      };
-      tui = "fullscreen";
-      skipWorkflowUsageWarning = true;
-      skipAutoPermissionPrompt = true;
-      statusLine = {
-        type = "command";
-        command = "${statusLine}/bin/claude-status-line";
-        padding = 0;
-      };
-      permissions = {
-        allow = [
-          "Read(//${home}/p/llm-state/**)"
-          "Edit(//${home}/p/llm-state/**)"
-          "Read(//${home}/p/llm-guide/**)"
-          "Edit(//${home}/p/llm-guide/**)"
-        ];
-        additionalDirectories = [
-          "${home}/p/llm-state"
-          "${home}/p/llm-guide"
-        ];
-      };
-    };
+    inherit settings;
   };
+
+  customScript.claudeDrift = "${drift}/bin/claude-drift";
 
   home.file = {
     "${configDir}/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/AGENTS.md";
@@ -77,4 +85,16 @@ in
     	exit 1
     fi
   '';
+
+  home.activation.claudeDrift =
+    lib.hm.dag.entryAfter
+      (
+        if cfg.mutableSettings && cfg.settings != { } then
+          [ "claudeCodeSettings" ]
+        else
+          [ "linkGeneration" ]
+      )
+      ''
+        ${drift}/bin/claude-drift
+      '';
 }
