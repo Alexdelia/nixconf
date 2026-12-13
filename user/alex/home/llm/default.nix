@@ -7,6 +7,7 @@ in
   imports = [
     ./claude.nix
     ./opencode.nix
+    ./dev-flow
   ];
 
   home.packages = [

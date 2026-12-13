@@ -27,6 +27,8 @@
 
     crane.url = "github:ipetkov/crane";
 
+    dev-flow.url = "github:Alexdelia/dev-flow/a6102e4";
+
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
