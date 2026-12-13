@@ -1,0 +1,80 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  home = config.home.homeDirectory;
+  llmGuide = "${home}/p/llm-guide";
+  configDir = "${home}/.claude";
+  cfg = config.programs.claude-code;
+  statusLine = import ./status-line { inherit lib pkgs; };
+in
+{
+  assertions = [
+    {
+      assertion = cfg.package != null && lib.versionAtLeast cfg.package.version "2.1.277";
+      message = "`claude-code` must be 2.1.277 or newer to read AGENTS.md";
+    }
+  ];
+
+  programs.claude-code = {
+    enable = true;
+    mutableSettings = true;
+    inherit configDir;
+
+    settings = {
+      effortLevel = "high";
+      modelSettings = {
+        claude-fable-5-1.effortLevel = "xhigh";
+        claude-opus-5.effortLevel = "high";
+        claude-opus-5-5.effortLevel = "high";
+        claude-opus-5-5.autoCompactWindow = "auto";
+      };
+      tui = "fullscreen";
+      skipWorkflowUsageWarning = true;
+      skipAutoPermissionPrompt = true;
+      statusLine = {
+        type = "command";
+        command = "${statusLine}/bin/claude-status-line";
+        padding = 0;
+      };
+      permissions = {
+        allow = [
+          "Read(//${home}/p/llm-state/**)"
+          "Edit(//${home}/p/llm-state/**)"
+          "Read(//${home}/p/llm-guide/**)"
+          "Edit(//${home}/p/llm-guide/**)"
+        ];
+        additionalDirectories = [
+          "${home}/p/llm-state"
+          "${home}/p/llm-guide"
+        ];
+      };
+    };
+  };
+
+  home.file = {
+    "${configDir}/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/AGENTS.md";
+    "${configDir}/agents".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/agents";
+    "${configDir}/skills/run-plan".source =
+      config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/run-plan";
+    "${configDir}/skills/terse".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/terse";
+  };
+
+  home.activation.claudeGuideCheck = lib.hm.dag.entryBefore [ "linkGeneration" ] ''
+    missing=()
+    for path in ${llmGuide}/AGENTS.md ${llmGuide}/agents ${llmGuide}/skills/run-plan ${llmGuide}/skills/terse; do
+    	if [[ ! -e $path ]]; then
+    		missing+=("$path")
+    	fi
+    done
+
+    if (( ''${#missing[@]} > 0 )); then
+    	printf 'claude-guide: missing %s\n' "''${missing[*]}" >&2
+    	printf 'claude-guide: clone llm-guide or fix the checkout before switching\n' >&2
+    	exit 1
+    fi
+  '';
+}

@@ -61,6 +61,7 @@
     in
     builtins.elem name (
       [
+        "claude-code"
         "slack"
       ]
       ++ (
