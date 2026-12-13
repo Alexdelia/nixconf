@@ -23,6 +23,7 @@ let
         layout
         default_branch
         seed
+        prune
         hook
         ;
       link = lib.mapAttrs (_: toString) repo.link;

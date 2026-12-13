@@ -66,6 +66,13 @@ in
 
               default = [ "target" ];
             };
+            prune = mkOption {
+              description = "entries never copied into a new worktree, matched by name (glob) or by path prefix and again inside every copied tree";
+
+              type = types.listOf types.str;
+
+              default = [ ];
+            };
             hook = mkOption {
               description = "session hooks may create and delete this repo's worktrees; false keeps creation with the repo's own tool";
 
