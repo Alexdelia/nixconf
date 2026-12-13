@@ -4,7 +4,10 @@ let
   runPlanHeadless = import ./run-plan-headless { inherit pkgs agentCommit; };
 in
 {
-  imports = [ ./opencode.nix ];
+  imports = [
+    ./claude.nix
+    ./opencode.nix
+  ];
 
   home.packages = [
     agentCommit
