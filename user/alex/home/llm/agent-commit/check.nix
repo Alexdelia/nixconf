@@ -1,4 +1,7 @@
 { pkgs }:
+let
+  model = import ../opencode-model.nix;
+in
 pkgs.runCommand "agent-commit-check"
   {
     nativeBuildInputs = [
@@ -51,7 +54,7 @@ pkgs.runCommand "agent-commit-check"
 
     stage_change
     OPENCODE=1 agent-commit 'feat: opencode model'
-    expected=$'feat: opencode model\n\nCo-Authored-By: DeepSeek V4.1 Flash 1017'
+    expected=$'feat: opencode model\n\nCo-Authored-By: ${model.name}'
     [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad opencode model"; exit 1; }
 
     stage_change

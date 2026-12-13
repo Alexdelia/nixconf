@@ -1,4 +1,7 @@
 { pkgs, ... }:
+let
+  model = import ../opencode-model.nix;
+in
 pkgs.writeShellApplication {
   name = "agent-commit";
   runtimeInputs = with pkgs; [ git ];
@@ -7,7 +10,7 @@ pkgs.writeShellApplication {
     	if [[ -n ''${CLAUDECODE:-} ]]; then
     		printf 'Opus 5.5'
     	elif [[ -n ''${OPENCODE:-} ]]; then
-    		printf 'DeepSeek V4.1 Flash 1017'
+    		printf '${model.name}'
     	else
     		return 1
     	fi
