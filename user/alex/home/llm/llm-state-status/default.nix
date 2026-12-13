@@ -15,7 +15,6 @@ pkgs.writeShellApplication {
     [[ -d $root ]] || { echo "llm-state-status: no such directory: $root" >&2; exit 1; }
 
     branch_file_list=("$root"/repo/*/branch/*/progress.md)
-    [[ ''${#branch_file_list[@]} -gt 0 ]] || exit 0
 
     open_question_count() {
     	[[ -f $1 ]] || { echo 0; return; }
@@ -43,7 +42,8 @@ pkgs.writeShellApplication {
 
     proposal_list=("$root"/proposal/*.md)
     if [[ ''${#proposal_list[@]} -gt 0 ]]; then
-    	printf '\nproposal: %s open\n' "''${#proposal_list[@]}"
+    	if [[ ''${#branch_file_list[@]} -gt 0 ]]; then printf '\n'; fi
+    	printf 'proposal: %s open\n' "''${#proposal_list[@]}"
     fi
   '';
 }
