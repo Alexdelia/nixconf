@@ -21,6 +21,15 @@ pkgs.runCommand "agent-commit-check"
     git add file
     git commit -q -m base
 
+    printf '[package]\nname = "demo"\nversion = "0.1.0"\n' > Cargo.toml
+    printf 'version = 1\n' > Cargo.lock
+    printf '{\n  inputs = {\n    nixpkgs.url = "github:NixOS/nixpkgs";\n  };\n}\n' > flake.nix
+    printf '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [ git ];\n}\n' > module.nix
+    printf 'x\n' > notes.txt
+    : > agent-allow
+    git add Cargo.toml Cargo.lock flake.nix module.nix notes.txt agent-allow
+    git commit -q -m fixtures
+
     commit_count() { git rev-list --count HEAD; }
 
     stage_change() {
@@ -158,6 +167,113 @@ pkgs.runCommand "agent-commit-check"
     	exit 1
     fi
     [[ $(commit_count) -eq $before ]]
+
+    expect_addition_refusal() {
+    	local subject=$1 expected=$2
+    	shift 2
+    	local before status
+    	before=$(commit_count)
+    	status=0
+    	env "$@" agent-commit "$subject" 2> "$TMPDIR/stderr" || status=$?
+    	[[ $status -eq 1 ]] || { echo "bad addition status: $status $subject"; exit 1; }
+    	[[ $(commit_count) -eq $before ]] || { echo "committed: $subject"; exit 1; }
+    	[[ $(cat "$TMPDIR/stderr") == "$expected" ]] || {
+    		echo "bad stderr: $(cat "$TMPDIR/stderr")"
+    		exit 1
+    	}
+    	git reset -q
+    }
+
+    expect_commit_subject() {
+    	local subject=$1
+    	local before
+    	before=$(commit_count)
+    	CLAUDECODE=1 agent-commit "$subject"
+    	[[ $(commit_count) -eq $((before + 1)) ]] || { echo "not committed: $subject"; exit 1; }
+    }
+
+    printf 'serde = "1"\n' >> Cargo.toml
+    git add Cargo.toml
+    expect_addition_refusal 'feat: add dependency' \
+    	'agent-commit: unapproved addition: manifest Cargo.toml; allow with "allow manifest Cargo.toml" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- Cargo.toml
+
+    printf 'allow manifest Cargo.toml\n' > agent-allow
+    printf 'serde = "1"\n' >> Cargo.toml
+    git add Cargo.toml
+    expect_commit_subject 'feat: add dependency with allow'
+    git checkout -q -- agent-allow
+
+    printf 'version = 2\n' >> Cargo.lock
+    git add Cargo.lock
+    expect_commit_subject 'dep: bump lockfile'
+
+    sed -i 's/version = "0.1.0"/version = "0.2.0"/' Cargo.toml
+    git add Cargo.toml
+    expect_commit_subject 'dep: bump manifest version'
+
+    sed -i '/version = "0.2.0"/d' Cargo.toml
+    git add Cargo.toml
+    expect_commit_subject 'dep: drop manifest version'
+
+    sed -i 's/\[ git \]/[ git jq ]/' module.nix
+    git add module.nix
+    expect_addition_refusal 'feat: add a tool' \
+    	'agent-commit: unapproved addition: flake module.nix; allow with "allow flake module.nix" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- module.nix
+
+    sed -i 's/^}$/  foo = true;\n}/' module.nix
+    git add module.nix
+    expect_commit_subject 'refactor: unrelated nix line'
+    git checkout -q -- module.nix
+
+    sed -i 's/    nixpkgs.url/    jq.url = "github:jqlang";\n    nixpkgs.url/' flake.nix
+    git add flake.nix
+    expect_addition_refusal 'feat: add an input' \
+    	'agent-commit: unapproved addition: flake flake.nix; allow with "allow flake flake.nix" in agent-allow' \
+    	CLAUDECODE=1
+
+    printf 'allow flake flake.nix\n' > agent-allow
+    git add flake.nix
+    expect_commit_subject 'feat: add an input with allow'
+    git checkout -q -- agent-allow flake.nix
+
+    printf 'x\n' > sample.ts
+    git add sample.ts
+    expect_addition_refusal 'feat: add a new language' \
+    	'agent-commit: unapproved addition: extension .ts; allow with "allow extension .ts" in agent-allow' \
+    	CLAUDECODE=1
+    rm -f sample.ts
+
+    printf 'y\n' > other.txt
+    git add other.txt
+    expect_commit_subject 'docs: add a tracked extension'
+
+    printf 'allow extension .js\nban extension .js\n' > agent-allow
+    printf 'x\n' > bad.js
+    git add bad.js
+    expect_addition_refusal 'feat: add banned extension' \
+    	'agent-commit: banned addition: extension .js; remove it or ask the user' \
+    	CLAUDECODE=1
+    rm -f bad.js
+
+    printf 'ban path secrets/\n' > agent-allow
+    mkdir secrets
+    printf 'x\n' > secrets/key
+    git add secrets/key
+    expect_addition_refusal 'feat: add banned path' \
+    	'agent-commit: banned addition: path secrets/key; remove it or ask the user' \
+    	CLAUDECODE=1
+    rm -rf secrets
+
+    printf 'allow bogus x\n' > agent-allow
+    stage_change
+    expect_addition_refusal 'feat: bad allow line' \
+    	'agent-commit: bad agent-allow line: allow bogus x' \
+    	CLAUDECODE=1
+    : > agent-allow
 
     touch $out
   ''
