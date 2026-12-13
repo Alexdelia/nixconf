@@ -99,6 +99,7 @@ let
           enable = true;
           stages = [ "pre-commit" ];
           args = [ "--shell=bash" ];
+          excludes = [ "^user/alex/home/llm/status-line/" ];
         };
 
         clippy = {

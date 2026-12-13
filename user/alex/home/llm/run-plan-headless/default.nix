@@ -121,7 +121,7 @@ pkgs.writeShellApplication {
 
     rule_holder=$(rule_holder_of "$worktree")
     if [[ -n $rule_holder ]] && [[ ! -f $worktree/AGENTS.md ]] && [[ ! -f $worktree/CLAUDE.md ]]; then
-    	refuse "$rule_holder has a rule file, $worktree has none: link AGENTS.md into the worktree"
+    	refuse "$rule_holder has a rule file, $worktree has none: link AGENTS.md (or CLAUDE.md) into the worktree"
     fi
 
     folder=$(realpath "$1")

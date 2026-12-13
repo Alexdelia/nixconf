@@ -330,6 +330,13 @@ pkgs.runCommand "run-plan-headless-check"
     echo rule > "$TMPDIR/bare/main/AGENTS.md"
     run_launcher "$folder" "$TMPDIR/bare/feat"
     expect_status 1 "bare layout, main worktree has AGENTS.md"
+    rm "$TMPDIR/bare/main/AGENTS.md"
+    echo rule > "$TMPDIR/bare/main/CLAUDE.md"
+    run_launcher "$folder" "$TMPDIR/bare/feat"
+    expect_status 1 "bare layout, main worktree has CLAUDE.md"
+    ln -s "$TMPDIR/bare/main/CLAUDE.md" "$TMPDIR/bare/feat/CLAUDE.md"
+    run_launcher "$folder" "$TMPDIR/bare/feat"
+    expect_status 0 "bare layout, linked CLAUDE.md"
 
     touch $out
   ''

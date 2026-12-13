@@ -8,12 +8,13 @@ let
   home = config.home.homeDirectory;
   llmGuide = "${home}/p/llm-guide";
   configDir = "${home}/.claude";
-  statusLine = import ./status-line { inherit pkgs; };
+  cfg = config.programs.claude-code;
+  statusLine = import ./status-line { inherit lib pkgs; };
 in
 {
   assertions = [
     {
-      assertion = lib.versionAtLeast pkgs.claude-code.version "2.1.277";
+      assertion = cfg.package != null && lib.versionAtLeast cfg.package.version "2.1.277";
       message = "`claude-code` must be 2.1.277 or newer to read AGENTS.md";
     }
   ];
@@ -62,7 +63,7 @@ in
     "${configDir}/skills/terse".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/terse";
   };
 
-  home.activation.claudeGuideCheck = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+  home.activation.claudeGuideCheck = lib.hm.dag.entryBefore [ "linkGeneration" ] ''
     missing=()
     for path in ${llmGuide}/AGENTS.md ${llmGuide}/agents ${llmGuide}/skills/run-plan ${llmGuide}/skills/terse; do
     	if [[ ! -e $path ]]; then
