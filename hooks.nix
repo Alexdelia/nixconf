@@ -95,6 +95,11 @@ let
           stages = [ "pre-commit" ];
         };
 
+        gitleaks = {
+          enable = true;
+          stages = [ "pre-commit" ];
+        };
+
         shellcheck = {
           enable = true;
           stages = [ "pre-commit" ];
