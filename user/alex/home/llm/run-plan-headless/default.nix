@@ -18,11 +18,11 @@ pkgs.writeShellApplication {
   excludeShellChecks = [ "SC2016" ];
   text = ''
     usage() {
-    	printf 'usage: \033[1m%s \033[0m[\033[35m--whole-plan\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--agent-wait <minute>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
+    	printf 'usage: \033[1m%s \033[0m[\033[35m--model <model>\033[0m] [\033[35m--budget <usd>\033[0m] [\033[35m--agent-wait <minute>\033[0m] [\033[35m--allow <tool pattern>\033[0m]... \033[35m<llm-state branch folder> \033[0m[\033[35m<code worktree>\033[0m]\n' "$0"
     	exit 64
     }
 
-    per_task=1
+    model=opus
     budget=20
     agent_wait=60
     allow_list=()
@@ -30,9 +30,10 @@ pkgs.writeShellApplication {
     agent_wait_pattern='^[1-9][0-9]*$'
     while [[ ''${1:-} == --* ]]; do
     	case $1 in
-    		--whole-plan)
-    			per_task=0
-    			shift
+    		--model)
+    			[[ $# -ge 2 && -n $2 ]] || usage
+    			model=$2
+    			shift 2
     			;;
     		--budget)
     			[[ $# -ge 2 && $2 =~ $budget_pattern && $2 =~ [1-9] ]] || usage
@@ -84,50 +85,13 @@ pkgs.writeShellApplication {
     }
 
     summarize() {
-    	local label=$1 metric=$2
+    	local metric=$1
     	if [[ -z $metric ]]; then
-    		printf 'session %s: no result event\n' "$label"
+    		printf 'session: no result event\n'
     		return 0
     	fi
     	jaq -r '.result' <<< "$metric"
-    	jaq -r --arg label "$label" 'def usd: . * 100 | round / 100; "session \($label): cost \(.cost | usd) usd, \(.duration_ms) ms, \(.turns) turns, \(.denials) denials"' <<< "$metric"
-    }
-
-    summarize_total() {
-    	printf '%s\n' "$@" | jaq -rs 'def usd: . * 100 | round / 100; def sum(f): map(f) | add // 0; "total: cost \(sum(.cost) | usd) usd, \(sum(.duration_ms)) ms, \(sum(.turns)) turns, \(sum(.denials)) denials, \(length) sessions"' || true
-    }
-
-    run_session() {
-    	local label=$1 prompt=$2 log="$log_stem$3.jsonl" metric
-    	printf 'log: %s\n' "$log"
-    	session_status=0
-    	CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$((agent_wait * 60000)) claude -p "$prompt" "''${claude_flag[@]}" > "$log" || session_status=$?
-    	metric=$(session_metric_of "$log") || true
-    	if [[ -n $metric ]]; then
-    		metric_list+=("$metric")
-    	fi
-    	summarize "$label" "$metric"
-    }
-
-    progress_halted() {
-    	[[ $(frontmatter_value wait "$folder/progress.md") == user || $(frontmatter_value status "$folder/progress.md") == land ]]
-    }
-
-    run_per_task() {
-    	local round=1 progress_before
-    	while true; do
-    		progress_before=$(< "$folder/progress.md")
-    		run_session "$round" "/run-plan $folder --one-task" "-$round"
-    		if [[ $session_status -ne 0 ]] || progress_halted; then
-    			return 0
-    		fi
-    		if [[ $(< "$folder/progress.md") == "$progress_before" ]]; then
-    			printf 'run-plan-headless: round %s left progress.md unchanged\n' "$round" >&2
-    			session_status=1
-    			return 0
-    		fi
-    		round=$((round + 1))
-    	done
+    	jaq -r 'def usd: . * 100 | round / 100; "session: cost \(.cost | usd) usd, \(.duration_ms) ms, \(.turns) turns, \(.denials) denials"' <<< "$metric"
     }
 
     rule_holder_of() {
@@ -169,9 +133,11 @@ pkgs.writeShellApplication {
 
     log_dir=''${XDG_STATE_HOME:-$HOME/.local/state}/run-plan-headless
     mkdir -p "$log_dir"
-    log_stem="$log_dir/$repo-''${branch//\//-}-$(date +%Y-%m-%d-%H%M%S)"
+    log="$log_dir/$repo-''${branch//\//-}-$(date +%Y-%m-%d-%H%M%S).jsonl"
+    printf 'log: %s\n' "$log"
 
     claude_flag=(
+    	--model "$model"
     	--permission-mode acceptEdits
     	--add-dir "$state_root"
     	--disallowedTools ScheduleWakeup
@@ -185,15 +151,11 @@ pkgs.writeShellApplication {
 
     cd "$worktree"
 
-    metric_list=()
     session_status=0
-    if [[ $per_task -eq 1 ]]; then
-    	run_per_task
-    else
-    	run_session plan "/run-plan $folder" ""
-    fi
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$((agent_wait * 60000)) claude -p "/run-plan $folder" "''${claude_flag[@]}" > "$log" || session_status=$?
 
-    summarize_total "''${metric_list[@]}"
+    metric=$(session_metric_of "$log") || true
+    summarize "$metric"
     exit "$session_status"
   '';
 }

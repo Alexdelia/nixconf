@@ -9,7 +9,10 @@
   "Bash(git:*)"
   "Bash(nix build:*)"
   "Bash(nix flake check:*)"
+  "Bash(nix flake show:*)"
   "Bash(nix eval:*)"
+  "Bash(nix fmt:*)"
+  "Bash(nix log:*)"
   "Bash(nix run:*)"
   "Bash(agent-commit:*)"
   "Bash(llm-state-status:*)"
@@ -22,4 +25,5 @@
   "Bash(wc:*)"
   "Bash(diff:*)"
   "Bash(mkdir:*)"
+  "Bash(cp:*)"
 ]
