@@ -165,6 +165,10 @@ let
     run-plan-headless = import ./user/alex/home/llm/run-plan-headless/check.nix {
       pkgs = inputs.nixpkgs.legacyPackages.${system};
     };
+
+    llm-state-status = import ./user/alex/home/llm/llm-state-status/check.nix {
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
+    };
   });
 in
 {
