@@ -53,9 +53,9 @@ in
               default = "main";
             };
             link = mkOption {
-              description = "files symlinked into every worktree, key is the worktree-relative path, value the source file";
+              description = "files symlinked into every worktree, key is the worktree-relative path, value the source file or a checked derivation of it";
 
-              type = types.attrsOf types.path;
+              type = types.attrsOf (types.either types.path types.package);
 
               default = { };
             };

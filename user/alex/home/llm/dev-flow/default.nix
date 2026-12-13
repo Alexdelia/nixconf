@@ -9,7 +9,8 @@ let
   home = config.home.homeDirectory;
   cfg = config.devFlow;
 
-  linkSource = source: config.lib.file.mkOutOfStoreSymlink source;
+  linkSource =
+    source: if lib.isDerivation source then source else config.lib.file.mkOutOfStoreSymlink source;
 
   json = {
     version = 1;
@@ -39,33 +40,37 @@ let
   ) cfg.repo;
 in
 {
-  # p roots and repos of the NixOS hosts; the work machine's list comes from cureety-home
-  config = lib.mkIf (!config.targets.genericLinux.enable) {
-    devFlow = {
-      root = {
-        p = {
-          path = "${home}/p";
-          state_root = "${home}/p/llm-state";
+  config = lib.mkMerge [
+    {
+      xdg.configFile."dev-flow/repo-list.json".text = builtins.toJSON json;
+
+      xdg.dataFile = dataFile;
+
+      home.packages = [ inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+    }
+
+    # p roots and repos of the NixOS hosts; the work machine's list comes from cureety-home
+    (lib.mkIf (!config.targets.genericLinux.enable) {
+      devFlow = {
+        root = {
+          p = {
+            path = "${home}/p";
+            state_root = "${home}/p/llm-state";
+          };
+          dev.path = "${home}/dev";
         };
-        dev.path = "${home}/dev";
+
+        repo = {
+          nixconf.link."AGENTS.md" = "${home}/p/nixconf/main/AGENTS.md";
+          llm-state.layout = "plain";
+          llm-guide.layout = "plain";
+          cli-core.link."AGENTS.md" = "${home}/p/cli-core/main/AGENTS.md";
+          cureety-toolkit = { };
+          learn.layout = "plain";
+          listen = { };
+          dev-flow.link."AGENTS.md" = "${home}/p/dev-flow/main/AGENTS.md";
+        };
       };
-
-      repo = {
-        nixconf.link."AGENTS.md" = "${home}/p/nixconf/main/AGENTS.md";
-        llm-state.layout = "plain";
-        llm-guide.layout = "plain";
-        cli-core.link."AGENTS.md" = "${home}/p/cli-core/main/AGENTS.md";
-        cureety-toolkit = { };
-        learn.layout = "plain";
-        listen = { };
-        dev-flow.link."AGENTS.md" = "${home}/p/dev-flow/main/AGENTS.md";
-      };
-    };
-
-    xdg.configFile."dev-flow/repo-list.json".text = builtins.toJSON json;
-
-    xdg.dataFile = dataFile;
-
-    home.packages = [ inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default ];
-  };
+    })
+  ];
 }
