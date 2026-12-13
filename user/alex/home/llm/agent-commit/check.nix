@@ -24,12 +24,14 @@ pkgs.runCommand "agent-commit-check"
     printf '[package]\nname = "demo"\nversion = "0.1.0"\n' > Cargo.toml
     printf 'version = 1\n' > Cargo.lock
     printf '{\n  inputs = {\n    nixpkgs.url = "github:NixOS/nixpkgs";\n  };\n}\n' > flake.nix
-    printf '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    (pkgs.writeShellScript "greet" "echo hello")\n    (pkgs.writeShellScript "hash" "#!''${pkgs.bash}/bin/bash")\n  ];\n  flag = true;\n}\n' > module.nix
+    iq="'''"
+    printf '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    (pkgs.writeShellScript "greet" "echo hello")\n    (pkgs.writeShellScript "hash" "#!''${pkgs.bash}/bin/bash")\n    (pkgs.writeShellScriptBin "ind" %secho hello%s)\n    (pkgs.writeShellScriptBin "mixed" %secho "unterminated%s)\n  ];\n  flag = true;\n}\n' "$iq" "$iq" "$iq" "$iq" > module.nix
     printf '{ pkgs, ... }:\n{\n  x = pkgs.writeShellApplication {\n    name = "x";\n    runtimeInputs = with pkgs; [ git ];\n    text = "";\n  };\n}\n' > tool.nix
+    printf 'source "https://rubygems.org"\ngem "rails", "7.0.0"\n' > Gemfile
     printf 'x\n' > notes.txt
     printf 'license\n' > zzlicense
     : > agent-allow
-    git add Cargo.toml Cargo.lock flake.nix module.nix tool.nix notes.txt zzlicense agent-allow
+    git add Cargo.toml Cargo.lock flake.nix module.nix tool.nix Gemfile notes.txt zzlicense agent-allow
     git commit -q -m fixtures
 
     commit_count() { git rev-list --count HEAD; }
@@ -215,6 +217,18 @@ pkgs.runCommand "agent-commit-check"
     expect_commit_subject 'feat: add dependency with allow'
     git checkout -q -- agent-allow
 
+    mkdir -p crate
+    printf '[package]\nname = "crate"\n' > crate/Cargo.toml
+    git add crate/Cargo.toml
+    expect_addition_refusal 'feat: add a nested manifest' \
+    	'agent-commit: unapproved addition: manifest crate/Cargo.toml; allow with "allow manifest crate/Cargo.toml" in agent-allow' \
+    	CLAUDECODE=1
+
+    printf 'allow manifest crate/Cargo.toml\n' > agent-allow
+    git add crate/Cargo.toml
+    expect_commit_subject 'feat: add a nested manifest with allow'
+    git checkout -q -- agent-allow
+
     printf 'rand = "0.8"\n' >> Cargo.toml
     git add Cargo.toml
     git commit -q -m 'fixture: add rand'
@@ -225,6 +239,18 @@ pkgs.runCommand "agent-commit-check"
     	'agent-commit: unapproved addition: manifest Cargo.toml; allow with "allow manifest Cargo.toml" in agent-allow' \
     	CLAUDECODE=1
     git checkout -q -- Cargo.toml
+
+    sed -i 's/rails", "7.0.0"/rails", "7.1.0"/' Gemfile
+    printf 'gem "sinatra", "4.0.0"\n' >> Gemfile
+    git add Gemfile
+    expect_addition_refusal 'dep: bump rails and add sinatra' \
+    	'agent-commit: unapproved addition: manifest Gemfile; allow with "allow manifest Gemfile" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- Gemfile
+
+    sed -i 's/rails", "7.0.0"/rails", "7.1.0"/' Gemfile
+    git add Gemfile
+    expect_commit_subject 'dep: bump rails'
 
     printf 'version = 2\n' >> Cargo.lock
     git add Cargo.lock
@@ -257,9 +283,14 @@ pkgs.runCommand "agent-commit-check"
     expect_commit_subject 'refactor: unrelated nix line'
     git checkout -q -- module.nix
 
-    sed -i 's/echo hello/echo hello world/' module.nix
+    sed -i 's/"echo hello"/"echo hello world"/' module.nix
     git add module.nix
-    expect_commit_subject 'refactor: edit a package string'
+    expect_commit_subject 'refactor: edit a quoted package string'
+    git checkout -q -- module.nix
+
+    sed -i "s/echo hello'''/echo hello world'''/" module.nix
+    git add module.nix
+    expect_commit_subject 'refactor: edit an indented package string'
     git checkout -q -- module.nix
 
     sed -i 's/^  flag = true;$/  flag = true;\n  fresh = true;/' module.nix

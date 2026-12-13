@@ -64,20 +64,27 @@ pkgs.writeShellApplication {
 
     manifest_adds() {
     	awk '
-    		function key_of(line,   i, n, c, key, fields) {
+    		function key_of(line,   i, n, c, sep, qpos, rest, key, fields) {
     			sub(/^[ \t]+/, "", line)
     			sub(/[ \t]+$/, "", line)
     			if (line == "") return ""
     			n = length(line)
-    			key = ""
+    			sep = 0
     			for (i = 1; i <= n; i++) {
     				c = substr(line, i, 1)
     				if (c == "=" || c == ":" || c == "<" || c == ">") {
-    					key = substr(line, 1, i - 1)
+    					sep = i
     					break
     				}
     			}
-    			if (key == "") {
+    			qpos = index(line, "\"")
+    			if (qpos > 0 && (sep == 0 || qpos < sep)) {
+    				rest = substr(line, qpos + 1)
+    				i = index(rest, "\"")
+    				key = (i > 0) ? substr(rest, 1, i - 1) : rest
+    			} else if (sep > 0) {
+    				key = substr(line, 1, sep - 1)
+    			} else {
     				split(line, fields, /[ \t]+/)
     				key = fields[1]
     			}
@@ -101,7 +108,7 @@ pkgs.writeShellApplication {
     			}
     			exit 1
     		}
-    	' <(if [[ -n $1 ]]; then git show "HEAD:$1"; fi) <(git show ":$2")
+    	' <(if [[ -n $1 ]]; then git show "HEAD:$1" 2> /dev/null; fi) <(git show ":$2")
     }
 
     nix_tokens() {
@@ -118,11 +125,24 @@ pkgs.writeShellApplication {
     			}
     			buffer = ""
     		}
-    		BEGIN { depth = 0; pending = 0; buffer = ""; ctx[0] = 0; quote = 0 }
+    		BEGIN { depth = 0; pending = 0; buffer = ""; ctx[0] = 0; quote = 0; istr = 0 }
     		{
     			code = ""
     			for (i = 1; i <= length($0); i++) {
     				c = substr($0, i, 1)
+    				if (istr) {
+    					if (c == "\047" && substr($0, i + 1, 1) == "\047") {
+    						next_char = substr($0, i + 2, 1)
+    						if (next_char == "\047" || next_char == "$" || next_char == "\\") {
+    							i += 2
+    							continue
+    						}
+    						istr = 0
+    						i++
+    					}
+    					code = code " "
+    					continue
+    				}
     				if (quote) {
     					if (c == "\\") { i++; continue }
     					if (c == "\"") quote = 0
@@ -130,6 +150,7 @@ pkgs.writeShellApplication {
     					continue
     				}
     				if (c == "\"") { quote = 1; code = code " "; continue }
+    				if (c == "\047" && substr($0, i + 1, 1) == "\047") { istr = 1; i++; code = code "  "; continue }
     				if (c == "#") break
     				code = code c
     			}
@@ -201,8 +222,8 @@ pkgs.writeShellApplication {
     	while IFS=$'\t' read -r st path rest; do
     		[[ -n $st ]] || continue
     		case $st in
-    			A) added_paths+=("$path") ;;&
-    			A | M | T) changes+=("$path"$'\t'"$path") ;;
+    			A) added_paths+=("$path"); changes+=($'\t'"$path") ;;
+    			M | T) changes+=("$path"$'\t'"$path") ;;
     			R*) changes+=("$path"$'\t'"$rest") ;;
     		esac
     	done <<< "$status_list"
