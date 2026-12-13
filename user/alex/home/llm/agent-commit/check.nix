@@ -29,48 +29,85 @@ pkgs.runCommand "agent-commit-check"
     }
 
     expect_commit() {
+    	local subject=$1 expected=$2
+    	shift 2
     	local before
     	before=$(commit_count)
     	stage_change
-    	agent-commit "$2" "$1"
-    	[[ $(commit_count) -eq $((before + 1)) ]] || { echo "not committed: $1"; exit 1; }
+    	env "$@" agent-commit "$subject"
+    	[[ $(commit_count) -eq $((before + 1)) ]] || { echo "not committed: $subject"; exit 1; }
+    	[[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad message: $subject"; git log -1 --format=%B; exit 1; }
+    }
+
+    expect_commit_two_args() {
+    	local model=$1 subject=$2 expected=$3
+    	shift 3
+    	local before
+    	before=$(commit_count)
+    	stage_change
+    	env "$@" agent-commit "$model" "$subject"
+    	[[ $(commit_count) -eq $((before + 1)) ]] || { echo "not committed: $subject"; exit 1; }
+    	[[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad message: $subject"; git log -1 --format=%B; exit 1; }
     }
 
     expect_refuse() {
+    	local subject=$1
+    	shift
     	local before
     	before=$(commit_count)
     	stage_change
-    	if agent-commit "$2" "$1"; then
-    		echo "accepted: $1"
+    	if env "$@" agent-commit "$subject"; then
+    		echo "accepted: $subject"
     		exit 1
     	fi
-    	[[ $(commit_count) -eq $before ]] || { echo "committed: $1"; exit 1; }
+    	[[ $(commit_count) -eq $before ]] || { echo "committed: $subject"; exit 1; }
     	git reset -q
     }
 
-    expect_commit 'feat(app): add `x.y` probe' "Opus 5.5"
-    expected=$'feat(app): add `x.y` probe\n\nCo-Authored-By: Opus 5.5'
-    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad message"; exit 1; }
+    expect_refuse_two_args() {
+    	local model=$1 subject=$2
+    	shift 2
+    	local before
+    	before=$(commit_count)
+    	stage_change
+    	if env "$@" agent-commit "$model" "$subject"; then
+    		echo "accepted: $subject"
+    		exit 1
+    	fi
+    	[[ $(commit_count) -eq $before ]] || { echo "committed: $subject"; exit 1; }
+    	git reset -q
+    }
 
-    stage_change
-    OPENCODE=1 agent-commit 'feat: opencode model'
-    expected=$'feat: opencode model\n\nCo-Authored-By: ${model.name}'
-    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad opencode model"; exit 1; }
+    expect_commit_two_args 'Opus 5.5' 'feat(app): add `x.y` probe' \
+    	$'feat(app): add `x.y` probe\n\nCo-Authored-By: Opus 5.5'
 
-    stage_change
-    CLAUDECODE=1 agent-commit 'feat: claude code model'
-    expected=$'feat: claude code model\n\nCo-Authored-By: Opus 5.5'
-    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad claude code model"; exit 1; }
+    expect_commit 'feat: opencode model' \
+    	$'feat: opencode model\n\nCo-Authored-By: '"${model.name}"$' <noreply@opencode.ai>' \
+    	OPENCODE=1
 
-    stage_change
-    CLAUDECODE=1 OPENCODE=1 agent-commit 'feat: both markers'
-    expected=$'feat: both markers\n\nCo-Authored-By: Opus 5.5'
-    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad both markers model"; exit 1; }
+    expect_commit 'feat: claude code model' \
+    	$'feat: claude code model\n\nCo-Authored-By: Opus 5.5 <noreply@anthropic.com>' \
+    	CLAUDECODE=1
 
-    stage_change
-    AGENT_MODEL='Claude Code' OPENCODE=1 agent-commit 'feat: model from env'
-    expected=$'feat: model from env\n\nCo-Authored-By: Claude Code'
-    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad env model"; exit 1; }
+    expect_commit 'feat: both markers' \
+    	$'feat: both markers\n\nCo-Authored-By: Opus 5.5 <noreply@anthropic.com>' \
+    	CLAUDECODE=1 OPENCODE=1
+
+    expect_commit 'feat: model from env' \
+    	$'feat: model from env\n\nCo-Authored-By: Claude Code <noreply@opencode.ai>' \
+    	OPENCODE=1 'AGENT_MODEL=Claude Code'
+
+    expect_commit 'feat: model from env on claude code' \
+    	$'feat: model from env on claude code\n\nCo-Authored-By: Opus 5.5 <noreply@anthropic.com>' \
+    	CLAUDECODE=1 'AGENT_MODEL=Opus 5.5'
+
+    expect_commit 'feat: empty model falls back' \
+    	$'feat: empty model falls back\n\nCo-Authored-By: '"${model.name}"$' <noreply@opencode.ai>' \
+    	OPENCODE=1 AGENT_MODEL=
+
+    expect_commit_two_args 'custom model' 'feat: model override with a marker' \
+    	$'feat: model override with a marker\n\nCo-Authored-By: custom model <noreply@opencode.ai>' \
+    	OPENCODE=1
 
     stage_change
     before=$(commit_count)
@@ -81,24 +118,27 @@ pkgs.runCommand "agent-commit-check"
     [[ $(commit_count) -eq $before ]] || { echo "committed no harness marker"; exit 1; }
     git reset -q
 
-    expect_commit 'fix: `a::b` path' "Opus 5.5"
-    expect_commit 'dep: nix flake update' "Opus 5.5"
+    expect_commit_two_args 'Opus 5.5' 'fix: `a::b` path' \
+    	$'fix: `a::b` path\n\nCo-Authored-By: Opus 5.5'
+    expect_commit_two_args 'Opus 5.5' 'dep: nix flake update' \
+    	$'dep: nix flake update\n\nCo-Authored-By: Opus 5.5'
 
     body=$(printf 'x%.0s' $(seq 1 74))
-    expect_commit "feat: $body" "Opus 5.5"
-    expect_refuse "feat: ''${body}y" "Opus 5.5"
+    expect_commit_two_args 'Opus 5.5' "feat: $body" \
+    	"feat: $body"$'\n\nCo-Authored-By: Opus 5.5'
+    expect_refuse_two_args 'Opus 5.5' "feat: ''${body}y"
 
-    expect_refuse 'Feat: x' "Opus 5.5"
-    expect_refuse 'feat: Add x' "Opus 5.5"
-    expect_refuse 'feat: add x.' "Opus 5.5"
-    expect_refuse 'add x' "Opus 5.5"
-    expect_refuse 'wip: add x' "Opus 5.5"
-    expect_refuse $'feat: add \xc3\xa9' "Opus 5.5"
-    expect_refuse $'feat: a\nb' "Opus 5.5"
-    expect_refuse "" "Opus 5.5"
-    expect_refuse 'feat: add x' ""
-    expect_refuse 'feat: add x' "   "
-    expect_refuse 'feat: add x' $'Opus\nFoo: y'
+    expect_refuse_two_args 'Opus 5.5' 'Feat: x'
+    expect_refuse_two_args 'Opus 5.5' 'feat: Add x'
+    expect_refuse_two_args 'Opus 5.5' 'feat: add x.'
+    expect_refuse_two_args 'Opus 5.5' 'add x'
+    expect_refuse_two_args 'Opus 5.5' 'wip: add x'
+    expect_refuse_two_args 'Opus 5.5' $'feat: add \xc3\xa9'
+    expect_refuse_two_args 'Opus 5.5' $'feat: a\nb'
+    expect_refuse_two_args 'Opus 5.5' ""
+    expect_refuse_two_args "" 'feat: add x'
+    expect_refuse_two_args "   " 'feat: add x'
+    expect_refuse_two_args $'Opus\nFoo: y' 'feat: add x'
 
     before=$(commit_count)
     stage_change
