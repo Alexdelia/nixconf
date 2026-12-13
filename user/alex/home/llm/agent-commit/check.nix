@@ -27,7 +27,7 @@ pkgs.runCommand "agent-commit-check"
     iq="'''"
     printf '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    (pkgs.writeShellScript "greet" "echo hello")\n    (pkgs.writeShellScript "hash" "#!''${pkgs.bash}/bin/bash")\n    (pkgs.writeShellScriptBin "ind" %secho hello%s)\n    (pkgs.writeShellScriptBin "mixed" %secho "unterminated%s)\n  ];\n  flag = true;\n}\n' "$iq" "$iq" "$iq" "$iq" > module.nix
     printf '{ pkgs, ... }:\n{\n  x = pkgs.writeShellApplication {\n    name = "x";\n    runtimeInputs = with pkgs; [ git ];\n    text = "";\n  };\n}\n' > tool.nix
-    printf 'source "https://rubygems.org"\ngem "rails", "7.0.0"\n' > Gemfile
+    printf 'source "https://rubygems.org"\nruby "3.2.0"\ngem "rails", "7.0.0"\n# gem "puma", "6.0.0"\n' > Gemfile
     printf 'x\n' > notes.txt
     printf 'license\n' > zzlicense
     : > agent-allow
@@ -251,6 +251,17 @@ pkgs.runCommand "agent-commit-check"
     sed -i 's/rails", "7.0.0"/rails", "7.1.0"/' Gemfile
     git add Gemfile
     expect_commit_subject 'dep: bump rails'
+
+    sed -i 's/ruby "3.2.0"/ruby "3.3.0"/' Gemfile
+    git add Gemfile
+    expect_commit_subject 'dep: bump ruby'
+
+    sed -i 's/^# gem "puma"/gem "puma"/' Gemfile
+    git add Gemfile
+    expect_addition_refusal 'feat: enable puma' \
+    	'agent-commit: unapproved addition: manifest Gemfile; allow with "allow manifest Gemfile" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- Gemfile
 
     printf 'version = 2\n' >> Cargo.lock
     git add Cargo.lock

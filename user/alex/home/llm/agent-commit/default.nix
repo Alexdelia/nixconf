@@ -79,9 +79,14 @@ pkgs.writeShellApplication {
     			}
     			qpos = index(line, "\"")
     			if (qpos > 0 && (sep == 0 || qpos < sep)) {
-    				rest = substr(line, qpos + 1)
-    				i = index(rest, "\"")
-    				key = (i > 0) ? substr(rest, 1, i - 1) : rest
+    				split(line, fields, /[ \t]+/)
+    				if (fields[1] == "ruby" || fields[1] == "source") {
+    					key = fields[1]
+    				} else {
+    					rest = substr(line, qpos + 1)
+    					i = index(rest, "\"")
+    					key = (i > 0) ? substr(rest, 1, i - 1) : rest
+    				}
     			} else if (sep > 0) {
     				key = substr(line, 1, sep - 1)
     			} else {
@@ -93,6 +98,7 @@ pkgs.writeShellApplication {
     			sub(/,+$/, "", key)
     			return key
     		}
+    		/^[ \t]*#/ { next }
     		FILENAME == ARGV[1] { before[++nb] = $0; next }
     		{ after[++na] = $0 }
     		END {
