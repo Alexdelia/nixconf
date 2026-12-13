@@ -103,7 +103,7 @@ pkgs.writeShellApplication {
     		elif [[ $line == bare ]]; then
     			path='''
     		elif [[ -z $line && -n $path ]]; then
-    			if [[ $path != "$self" && -f $path/CLAUDE.md ]]; then
+    			if [[ $path != "$self" ]] && { [[ -f $path/AGENTS.md ]] || [[ -f $path/CLAUDE.md ]]; }; then
     				printf '%s\n' "$path"
     				return 0
     			fi
@@ -120,8 +120,8 @@ pkgs.writeShellApplication {
     git -C "$worktree" rev-parse --is-inside-work-tree > /dev/null 2>&1 || refuse "not a git work tree: $worktree"
 
     rule_holder=$(rule_holder_of "$worktree")
-    if [[ -n $rule_holder && ! -f $worktree/CLAUDE.md ]]; then
-    	refuse "$rule_holder has a CLAUDE.md, $worktree has none: link it into the worktree"
+    if [[ -n $rule_holder ]] && [[ ! -f $worktree/AGENTS.md ]] && [[ ! -f $worktree/CLAUDE.md ]]; then
+    	refuse "$rule_holder has a rule file, $worktree has none: link AGENTS.md into the worktree"
     fi
 
     folder=$(realpath "$1")
