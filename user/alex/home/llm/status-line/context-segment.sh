@@ -1,9 +1,5 @@
 out_2=()
 
-CONTEXT_ICON=$''
-CONTEXT_GRADIENT_START_K=200
-CONTEXT_GRADIENT_END_K=400
-
 has_percent=false
 [[ -n $session_context_window_used_percent && $session_context_window_used_percent != "null" ]] && has_percent=true
 has_k_token=false

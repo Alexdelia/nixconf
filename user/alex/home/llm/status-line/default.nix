@@ -3,11 +3,13 @@ let
   text = lib.concatStringsSep "\n" (
     map builtins.readFile [
       ./git.sh
+      ./duration.sh
       ./context.sh
       ./rate-limit.sh
-      ./status-line.sh
+      ./first-line-segment.sh
       ./context-segment.sh
       ./rate-limit-segment.sh
+      ./render.sh
     ]
   );
 in
