@@ -63,12 +63,45 @@ pkgs.writeShellApplication {
     }
 
     manifest_adds() {
-    	git diff --cached -U0 -- "$1" | awk '
-    		/^@@/ { minus = 0; next }
-    		/^-/ && !/^---/ { minus = 1; next }
-    		/^\+/ && !/^\+\+\+/ { if (!minus) found = 1 }
-    		END { exit(found ? 0 : 1) }
-    	'
+    	awk '
+    		function key_of(line,   i, n, c, key, fields) {
+    			sub(/^[ \t]+/, "", line)
+    			sub(/[ \t]+$/, "", line)
+    			if (line == "") return ""
+    			n = length(line)
+    			key = ""
+    			for (i = 1; i <= n; i++) {
+    				c = substr(line, i, 1)
+    				if (c == "=" || c == ":" || c == "<" || c == ">") {
+    					key = substr(line, 1, i - 1)
+    					break
+    				}
+    			}
+    			if (key == "") {
+    				split(line, fields, /[ \t]+/)
+    				key = fields[1]
+    			}
+    			sub(/[ \t]+$/, "", key)
+    			gsub(/"/, "", key)
+    			sub(/,+$/, "", key)
+    			return key
+    		}
+    		FILENAME == ARGV[1] { before[++nb] = $0; next }
+    		{ after[++na] = $0 }
+    		END {
+    			for (i = 1; i <= nb; i++) count[before[i]]++
+    			for (i = 1; i <= na; i++) {
+    				if (count[after[i]] > 0) count[after[i]]--
+    				else added[++nadd] = after[i]
+    			}
+    			for (line in count) if (count[line] > 0) removed[key_of(line)] = 1
+    			for (i = 1; i <= nadd; i++) {
+    				key = key_of(added[i])
+    				if (key != "" && !(key in removed)) exit 0
+    			}
+    			exit 1
+    		}
+    	' <(if [[ -n $1 ]]; then git show "HEAD:$1"; fi) <(git show ":$2")
     }
 
     nix_tokens() {
@@ -85,20 +118,31 @@ pkgs.writeShellApplication {
     			}
     			buffer = ""
     		}
-    		BEGIN { depth = 0; pending = 0; buffer = ""; ctx[0] = 0 }
+    		BEGIN { depth = 0; pending = 0; buffer = ""; ctx[0] = 0; quote = 0 }
     		{
-    			line = $0
-    			sub(/#.*/, "", line)
-    			if (line ~ /^[ \t]*inputs[ \t]*=[ \t]*\{/) pending = 1
-    			else if (line ~ /^[ \t]*(runtimeInputs|buildInputs|nativeBuildInputs|home\.packages|environment\.systemPackages|extraPackages)[ \t]*=/) pending = 2
-    			else if (line ~ /^[ \t]*inputs\./) {
-    				name = line
+    			code = ""
+    			for (i = 1; i <= length($0); i++) {
+    				c = substr($0, i, 1)
+    				if (quote) {
+    					if (c == "\\") { i++; continue }
+    					if (c == "\"") quote = 0
+    					code = code " "
+    					continue
+    				}
+    				if (c == "\"") { quote = 1; code = code " "; continue }
+    				if (c == "#") break
+    				code = code c
+    			}
+    			if (code ~ /^[ \t]*inputs[ \t]*=[ \t]*\{/) pending = 1
+    			else if (code ~ /^[ \t]*(runtimeInputs|buildInputs|nativeBuildInputs|home\.packages|environment\.systemPackages|extraPackages)[ \t]*=/) pending = 2
+    			else if (code ~ /^[ \t]*inputs\./) {
+    				name = code
     				sub(/^[ \t]*inputs\./, "", name)
     				sub(/\..*/, "", name)
     				if (name != "") print name
     			}
-    			for (i = 1; i <= length(line); i++) {
-    				c = substr(line, i, 1)
+    			for (i = 1; i <= length(code); i++) {
+    				c = substr(code, i, 1)
     				if (c == "{" || c == "[" || c == "(") {
     					depth++
     					if (pending == 1 && c == "{") { ctx[depth] = 1; pending = 0 }
@@ -122,24 +166,27 @@ pkgs.writeShellApplication {
     }
 
     flake_adds() {
-    	local before after new
-    	before=$(git show "HEAD:$1" 2> /dev/null | nix_tokens | sort -u)
-    	after=$(git show ":$1" | nix_tokens | sort -u)
-    	new=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep -v '^$' || true)
-    	[[ -n $new ]]
+    	local old=$1 target=$2 before="" after added
+    	if [[ -n $old ]]; then
+    		before=$(git show "HEAD:$old" 2> /dev/null | nix_tokens | sort -u || true)
+    	fi
+    	after=$(git show ":$target" | nix_tokens | sort -u || true)
+    	added=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep -v '^$' || true)
+    	[[ -n $added ]]
     }
 
     addition_check() {
-    	local toplevel allow_file status_list st path rest hit kind name
-    	local -a allow_list=() ban_list=() changed_paths=() added_paths=() hits=()
+    	local toplevel allow_file status_list st path rest line change old new tracked
+    	local -a allow_list=() ban_list=() changes=() added_paths=() hits=()
     	local refused=0 has_head=0 tracked_extensions=""
 
     	toplevel=$(git rev-parse --show-toplevel)
     	allow_file="$toplevel/agent-allow"
 
     	if [[ -f $allow_file ]]; then
-    		while IFS= read -r line; do
-    			[[ -z $line ]] && continue
+    		while IFS= read -r line || [[ -n $line ]]; do
+    			line=''${line%$'\r'}
+    			[[ $line =~ ^[[:space:]]*$ ]] && continue
     			[[ $line =~ ^(allow|ban)\ (manifest|flake|extension|path)\ [^[:space:]]+$ ]] \
     				|| refuse "bad agent-allow line: $line"
     			if [[ $line == allow\ * ]]; then
@@ -154,20 +201,19 @@ pkgs.writeShellApplication {
     	while IFS=$'\t' read -r st path rest; do
     		[[ -n $st ]] || continue
     		case $st in
-    			A)
-    				added_paths+=("$path")
-    				changed_paths+=("$path")
-    				;;
-    			M | T) changed_paths+=("$path") ;;
-    			R*) changed_paths+=("$rest") ;;
+    			A) added_paths+=("$path") ;;&
+    			A | M | T) changes+=("$path"$'\t'"$path") ;;
+    			R*) changes+=("$path"$'\t'"$rest") ;;
     		esac
     	done <<< "$status_list"
 
-    	git rev-parse --verify -q HEAD > /dev/null && has_head=1
+    	if git rev-parse --verify -q HEAD > /dev/null; then
+    		has_head=1
+    	fi
 
     	if [[ $has_head -eq 1 ]]; then
-    		tracked_extensions=$(git ls-tree -r --name-only HEAD | while IFS= read -r path; do
-    			extension_of "$path"
+    		tracked_extensions=$(git ls-tree -r --name-only HEAD | while IFS= read -r tracked; do
+    			extension_of "$tracked" || true
     		done | sort -u)
     	fi
 
@@ -183,16 +229,19 @@ pkgs.writeShellApplication {
     		done
     		[[ $banned_path -eq 0 ]] || continue
     		extension=$(extension_of "$added_path") || continue
-    		[[ -z $tracked_extensions ]] || ! grep -Fxq -- "$extension" <<< "$tracked_extensions" \
-    			&& hits+=("extension .$extension")
+    		if [[ $has_head -eq 1 ]] && ! grep -Fxq -- "$extension" <<< "$tracked_extensions"; then
+    			hits+=("extension .$extension")
+    		fi
     	done
 
-    	for path in "''${changed_paths[@]}"; do
-    		if is_manifest "$path" && manifest_adds "$path"; then
-    			hits+=("manifest $path")
+    	for change in "''${changes[@]}"; do
+    		old=''${change%%$'\t'*}
+    		new=''${change#*$'\t'}
+    		if is_manifest "$new" && manifest_adds "$old" "$new"; then
+    			hits+=("manifest $new")
     		fi
-    		if [[ $path == *.nix ]] && flake_adds "$path"; then
-    			hits+=("flake $path")
+    		if [[ $new == *.nix ]] && flake_adds "$old" "$new"; then
+    			hits+=("flake $new")
     		fi
     	done
 
@@ -207,24 +256,27 @@ pkgs.writeShellApplication {
     	}
 
     	banned() {
-    		local kind=''${1%% *} name=''${1#* } ban_kind ban_name
+    		local hit_kind=''${1%% *} hit_name=''${1#* } ban_kind ban_name
     		for ban in "''${ban_list[@]}"; do
     			ban_kind=''${ban%% *}
     			ban_name=''${ban#* }
-    			[[ $ban_kind == "$kind" ]] || continue
-    			[[ $kind == extension && $ban_name == "$name" ]] && return 0
-    			[[ $kind == path && $name == "$ban_name"* ]] && return 0
+    			[[ $ban_kind == "$hit_kind" ]] || continue
+    			if [[ $hit_kind == path ]]; then
+    				[[ $hit_name == "$ban_name"* ]] && return 0
+    			else
+    				[[ $hit_name == "$ban_name" ]] && return 0
+    			fi
     		done
     		return 1
     	}
 
-    	while IFS= read -r hit; do
-    		[[ -n $hit ]] || continue
-    		if banned "$hit"; then
-    			printf 'agent-commit: banned addition: %s; remove it or ask the user\n' "$hit" >&2
+    	while IFS= read -r line; do
+    		[[ -n $line ]] || continue
+    		if banned "$line"; then
+    			printf 'agent-commit: banned addition: %s; remove it or ask the user\n' "$line" >&2
     			refused=1
-    		elif ! allowed "$hit"; then
-    			printf 'agent-commit: unapproved addition: %s; allow with "allow %s" in agent-allow\n' "$hit" "$hit" >&2
+    		elif ! allowed "$line"; then
+    			printf 'agent-commit: unapproved addition: %s; allow with "allow %s" in agent-allow\n' "$line" "$line" >&2
     			refused=1
     		fi
     	done <<< "$(printf '%s\n' "''${hits[@]}" | sort -u)"

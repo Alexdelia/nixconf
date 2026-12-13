@@ -24,10 +24,12 @@ pkgs.runCommand "agent-commit-check"
     printf '[package]\nname = "demo"\nversion = "0.1.0"\n' > Cargo.toml
     printf 'version = 1\n' > Cargo.lock
     printf '{\n  inputs = {\n    nixpkgs.url = "github:NixOS/nixpkgs";\n  };\n}\n' > flake.nix
-    printf '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [ git ];\n}\n' > module.nix
+    printf '{ pkgs, ... }:\n{\n  home.packages = with pkgs; [\n    git\n    (pkgs.writeShellScript "greet" "echo hello")\n    (pkgs.writeShellScript "hash" "#!''${pkgs.bash}/bin/bash")\n  ];\n  flag = true;\n}\n' > module.nix
+    printf '{ pkgs, ... }:\n{\n  x = pkgs.writeShellApplication {\n    name = "x";\n    runtimeInputs = with pkgs; [ git ];\n    text = "";\n  };\n}\n' > tool.nix
     printf 'x\n' > notes.txt
+    printf 'license\n' > zzlicense
     : > agent-allow
-    git add Cargo.toml Cargo.lock flake.nix module.nix notes.txt agent-allow
+    git add Cargo.toml Cargo.lock flake.nix module.nix tool.nix notes.txt zzlicense agent-allow
     git commit -q -m fixtures
 
     commit_count() { git rev-list --count HEAD; }
@@ -199,11 +201,30 @@ pkgs.runCommand "agent-commit-check"
     	CLAUDECODE=1
     git checkout -q -- Cargo.toml
 
+    rm -f agent-allow
+    printf 'serde = "1"\n' >> Cargo.toml
+    git add Cargo.toml
+    expect_addition_refusal 'feat: add dependency without an allowlist' \
+    	'agent-commit: unapproved addition: manifest Cargo.toml; allow with "allow manifest Cargo.toml" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- Cargo.toml agent-allow
+
     printf 'allow manifest Cargo.toml\n' > agent-allow
     printf 'serde = "1"\n' >> Cargo.toml
     git add Cargo.toml
     expect_commit_subject 'feat: add dependency with allow'
     git checkout -q -- agent-allow
+
+    printf 'rand = "0.8"\n' >> Cargo.toml
+    git add Cargo.toml
+    git commit -q -m 'fixture: add rand'
+    sed -i 's/rand = "0.8"/rand = "0.9"/' Cargo.toml
+    printf 'reqwest = "0.12"\n' >> Cargo.toml
+    git add Cargo.toml
+    expect_addition_refusal 'dep: bump rand and add reqwest' \
+    	'agent-commit: unapproved addition: manifest Cargo.toml; allow with "allow manifest Cargo.toml" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- Cargo.toml
 
     printf 'version = 2\n' >> Cargo.lock
     git add Cargo.lock
@@ -217,16 +238,33 @@ pkgs.runCommand "agent-commit-check"
     git add Cargo.toml
     expect_commit_subject 'dep: drop manifest version'
 
-    sed -i 's/\[ git \]/[ git jq ]/' module.nix
+    sed -i 's/^    git$/    git\n    jq/' module.nix
     git add module.nix
     expect_addition_refusal 'feat: add a tool' \
     	'agent-commit: unapproved addition: flake module.nix; allow with "allow flake module.nix" in agent-allow' \
     	CLAUDECODE=1
     git checkout -q -- module.nix
 
+    sed -i 's/\[ git \]/[ git jq ]/' tool.nix
+    git add tool.nix
+    expect_addition_refusal 'feat: add a runtime tool' \
+    	'agent-commit: unapproved addition: flake tool.nix; allow with "allow flake tool.nix" in agent-allow' \
+    	CLAUDECODE=1
+    git checkout -q -- tool.nix
+
     sed -i 's/^}$/  foo = true;\n}/' module.nix
     git add module.nix
     expect_commit_subject 'refactor: unrelated nix line'
+    git checkout -q -- module.nix
+
+    sed -i 's/echo hello/echo hello world/' module.nix
+    git add module.nix
+    expect_commit_subject 'refactor: edit a package string'
+    git checkout -q -- module.nix
+
+    sed -i 's/^  flag = true;$/  flag = true;\n  fresh = true;/' module.nix
+    git add module.nix
+    expect_commit_subject 'feat: add an unrelated module option'
     git checkout -q -- module.nix
 
     sed -i 's/    nixpkgs.url/    jq.url = "github:jqlang";\n    nixpkgs.url/' flake.nix
@@ -238,7 +276,11 @@ pkgs.runCommand "agent-commit-check"
     printf 'allow flake flake.nix\n' > agent-allow
     git add flake.nix
     expect_commit_subject 'feat: add an input with allow'
-    git checkout -q -- agent-allow flake.nix
+    git checkout -q -- agent-allow
+
+    sed -i 's|github:NixOS/nixpkgs";|github:NixOS/nixpkgs/nixos-25.05";|' flake.nix
+    git add flake.nix
+    expect_commit_subject 'dep: bump the nixpkgs input'
 
     printf 'x\n' > sample.ts
     git add sample.ts
@@ -246,6 +288,13 @@ pkgs.runCommand "agent-commit-check"
     	'agent-commit: unapproved addition: extension .ts; allow with "allow extension .ts" in agent-allow' \
     	CLAUDECODE=1
     rm -f sample.ts
+
+    printf 'allow extension .ts\n' > agent-allow
+    printf 'x\n' > sample.ts
+    git add sample.ts
+    expect_commit_subject 'feat: add a new language with allow'
+    rm -f sample.ts
+    git checkout -q -- agent-allow
 
     printf 'y\n' > other.txt
     git add other.txt
@@ -268,12 +317,58 @@ pkgs.runCommand "agent-commit-check"
     	CLAUDECODE=1
     rm -rf secrets
 
+    printf 'allow manifest Cargo.toml\nban manifest Cargo.toml\n' > agent-allow
+    printf 'tokio = "1"\n' >> Cargo.toml
+    git add Cargo.toml
+    expect_addition_refusal 'feat: add banned manifest' \
+    	'agent-commit: banned addition: manifest Cargo.toml; remove it or ask the user' \
+    	CLAUDECODE=1
+    git checkout -q -- Cargo.toml agent-allow
+
+    printf 'allow flake flake.nix\nban flake flake.nix\n' > agent-allow
+    sed -i 's|    nixpkgs.url|    curl.url = "github:curl/curl";\n    nixpkgs.url|' flake.nix
+    git add flake.nix
+    expect_addition_refusal 'feat: add a banned input' \
+    	'agent-commit: banned addition: flake flake.nix; remove it or ask the user' \
+    	CLAUDECODE=1
+    git checkout -q -- flake.nix agent-allow
+
     printf 'allow bogus x\n' > agent-allow
     stage_change
     expect_addition_refusal 'feat: bad allow line' \
     	'agent-commit: bad agent-allow line: allow bogus x' \
     	CLAUDECODE=1
     : > agent-allow
+
+    printf '\r\n  \r\nallow extension .rb\r\n' > agent-allow
+    printf 'x\n' > blank.rb
+    git add blank.rb
+    expect_commit_subject 'feat: allow with crlf and blank lines'
+    rm -f blank.rb
+    : > agent-allow
+
+    printf 'allow extension .go' > agent-allow
+    printf 'x\n' > noeol.go
+    git add noeol.go
+    expect_commit_subject 'feat: allow without a trailing newline'
+    rm -f noeol.go
+    : > agent-allow
+
+    mkdir "$TMPDIR/unborn"
+    cd "$TMPDIR/unborn"
+    git init -q -b main
+    printf '# readme\n' > README.md
+    printf 'echo hi\n' > tool.sh
+    git add README.md tool.sh
+    CLAUDECODE=1 agent-commit 'feat: first commit'
+    [[ $(git rev-list --count HEAD) -eq 1 ]] || { echo "unborn head not committed"; exit 1; }
+    cd "$TMPDIR/repo"
+
+    mkdir -p sub config
+    git mv Cargo.toml sub/Cargo.toml
+    expect_commit_subject 'refactor: move the manifest'
+    git mv module.nix config/module.nix
+    expect_commit_subject 'refactor: move the module'
 
     touch $out
   ''
