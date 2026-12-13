@@ -15,8 +15,7 @@ let
   json = {
     version = 1;
     root = lib.mapAttrsToList (_: root: {
-      path = root.path;
-      inherit (root) state_root;
+      inherit (root) path state_root;
     }) cfg.root;
     repo = lib.mapAttrs (_: repo: {
       inherit (repo)
