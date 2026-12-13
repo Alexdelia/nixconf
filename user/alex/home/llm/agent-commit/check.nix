@@ -44,8 +44,18 @@ pkgs.runCommand "agent-commit-check"
     }
 
     expect_commit 'feat(app): add `x.y` probe' "Opus 5.5"
-    expected=$'feat(app): add `x.y` probe\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'
+    expected=$'feat(app): add `x.y` probe\n\nCo-Authored-By: Opus 5.5'
     [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad message"; exit 1; }
+
+    stage_change
+    agent-commit 'feat: one argument'
+    expected=$'feat: one argument\n\nCo-Authored-By: DeepSeek V4.1 Flash 1017'
+    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad default model"; exit 1; }
+
+    stage_change
+    AGENT_MODEL='Claude Code' agent-commit 'feat: model from env'
+    expected=$'feat: model from env\n\nCo-Authored-By: Claude Code'
+    [[ $(git log -1 --format=%B) == "$expected" ]] || { echo "bad env model"; exit 1; }
 
     expect_commit 'fix: `a::b` path' "Opus 5.5"
     expect_commit 'dep: nix flake update' "Opus 5.5"
@@ -69,10 +79,14 @@ pkgs.runCommand "agent-commit-check"
     before=$(commit_count)
     stage_change
     status=0
-    agent-commit 'Opus 5.5' || status=$?
+    agent-commit 'Opus 5.5' 'feat: add x' 'extra' || status=$?
     [[ $status -eq 64 ]] || { echo "bad usage status: $status"; exit 1; }
     [[ $(commit_count) -eq $before ]] || { echo "committed on usage error"; exit 1; }
     git reset -q
+
+    status=0
+    agent-commit || status=$?
+    [[ $status -eq 64 ]] || { echo "bad no-arg status: $status"; exit 1; }
 
     before=$(commit_count)
     if agent-commit "Opus 5.5" 'feat: add x'; then

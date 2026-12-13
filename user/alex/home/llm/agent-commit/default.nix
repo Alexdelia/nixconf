@@ -3,13 +3,22 @@ pkgs.writeShellApplication {
   name = "agent-commit";
   runtimeInputs = with pkgs; [ git ];
   text = ''
-    if [[ $# -ne 2 ]]; then
-    	printf 'usage: \033[1m%s \033[35m<model> <subject>\033[0m\n' "$0"
-    	exit 64
-    fi
+    default_model='DeepSeek V4.1 Flash 1017'
 
-    model=$1
-    subject=$2
+    case $# in
+    	1)
+    		model=''${AGENT_MODEL:-$default_model}
+    		subject=$1
+    		;;
+    	2)
+    		model=$1
+    		subject=$2
+    		;;
+    	*)
+    		printf 'usage: \033[1m%s \033[0m[<model>] \033[35m<subject>\033[0m\n' "$0"
+    		exit 64
+    		;;
+    esac
 
     refuse() {
     	printf 'agent-commit: %s\n' "$1" >&2
@@ -32,6 +41,6 @@ pkgs.writeShellApplication {
 
     git diff --cached --quiet && refuse "nothing staged"
 
-    git commit -q -m "$subject" -m "Co-Authored-By: Claude $model <noreply@anthropic.com>"
+    git commit -q -m "$subject" -m "Co-Authored-By: $model"
   '';
 }
