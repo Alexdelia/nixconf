@@ -49,6 +49,7 @@ BEGIN {
 	wait_column = 8
 	question_column = 9
 	next_column = 10
+	usage_column = 11
 	load_goal_name(goal_file)
 }
 
@@ -64,5 +65,6 @@ END {
 		if (record[goal_column] "" != previous_goal "") print header(record[goal_column])
 		previous_goal = record[goal_column]
 		print format_row(record)
+		if (record[usage_column] != "") print "    " record[usage_column]
 	}
 }

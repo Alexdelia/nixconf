@@ -3,12 +3,18 @@ pkgs.runCommand "llm-state-status-check"
   {
     nativeBuildInputs = [
       pkgs.diffutils
+      pkgs.gnugrep
       (import ./. { inherit pkgs; })
     ];
   }
   ''
     llm-state-status ${./fixture} > "$TMPDIR/actual.txt"
     diff ${./expected.txt} "$TMPDIR/actual.txt"
+
+    grep -Fq '    usage 290 tok  3.0 min  0.75 usd' "$TMPDIR/actual.txt"
+    grep -Fq '    usage 7 tok  0.5 min' "$TMPDIR/actual.txt"
+    if grep -Fq '0.00 usd' "$TMPDIR/actual.txt"; then echo "zero cost printed"; exit 1; fi
+    [[ $(grep -c '^    usage ' "$TMPDIR/actual.txt") -eq 2 ]] || { echo "unexpected usage lines"; exit 1; }
 
     mkdir "$TMPDIR/empty_root"
     status=0
