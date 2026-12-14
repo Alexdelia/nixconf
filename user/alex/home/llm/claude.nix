@@ -59,6 +59,13 @@ in
     mutableSettings = true;
     inherit configDir;
 
+    plugins.claude-code-wakatime = pkgs.fetchFromGitHub {
+      owner = "wakatime";
+      repo = "claude-code-wakatime";
+      rev = "v4.1.2";
+      hash = "sha256-3vm7c9J2qfMhLHT9ptqcG25D6qu0wrhA164Un8N1rbM=";
+    };
+
     inherit settings;
   };
 
