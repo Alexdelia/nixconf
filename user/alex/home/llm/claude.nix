@@ -77,6 +77,7 @@ in
       "${configDir}/agents".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/agents";
       "${configDir}/skills/run-plan".source =
         config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/run-plan";
+      "${configDir}/skills/scan".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/scan";
       "${configDir}/skills/terse".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/terse";
       "${configDir}/rules".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/rules";
     };
@@ -84,7 +85,7 @@ in
     activation = {
       claudeGuideCheck = lib.hm.dag.entryBefore [ "linkGeneration" ] ''
         missing=()
-        for path in ${llmGuide}/AGENTS.md ${llmGuide}/agents ${llmGuide}/skills/run-plan ${llmGuide}/skills/terse ${llmGuide}/rules; do
+        for path in ${llmGuide}/AGENTS.md ${llmGuide}/agents ${llmGuide}/skills/run-plan ${llmGuide}/skills/scan ${llmGuide}/skills/terse ${llmGuide}/rules; do
         	if [[ ! -e $path ]]; then
         		missing+=("$path")
         	fi
