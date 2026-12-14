@@ -6,7 +6,7 @@ pkgs.runCommand "run-plan-headless-check"
       (import ./. {
         inherit pkgs;
         agentCommit = import ../agent-commit { inherit pkgs; };
-        opencode = pkgs.opencode;
+        inherit (pkgs) opencode;
       })
     ];
   }

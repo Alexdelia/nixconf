@@ -24,7 +24,9 @@ in
     runMetrics
   ];
 
-  customScript.agentCommit = "${agentCommit}/bin/agent-commit";
-  customScript.llmStateStatus = "${llmStateStatus}/bin/llm-state-status";
-  customScript.runMetrics = "${runMetrics}/bin/run-metrics";
+  customScript = {
+    agentCommit = "${agentCommit}/bin/agent-commit";
+    llmStateStatus = "${llmStateStatus}/bin/llm-state-status";
+    runMetrics = "${runMetrics}/bin/run-metrics";
+  };
 }
