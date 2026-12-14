@@ -1,9 +1,13 @@
 {
   pkgs,
   agentCommit,
+  opencode,
 }:
 let
   allowlist = import ./allowlist.nix;
+  runMetrics = import ../run-metrics {
+    inherit pkgs opencode;
+  };
 in
 pkgs.writeShellApplication {
   name = "run-plan-headless";
@@ -14,7 +18,10 @@ pkgs.writeShellApplication {
       jaq
       uutils-coreutils-noprefix
     ]
-    ++ [ agentCommit ];
+    ++ [
+      agentCommit
+      runMetrics
+    ];
   excludeShellChecks = [ "SC2016" ];
   text = ''
     usage() {

@@ -1,7 +1,10 @@
 { pkgs, ... }:
 let
   agentCommit = import ./agent-commit { inherit pkgs; };
-  runPlanHeadless = import ./run-plan-headless { inherit pkgs agentCommit; };
+  runPlanHeadless = import ./run-plan-headless {
+    inherit pkgs agentCommit;
+    opencode = pkgs.unstable.opencode;
+  };
   llmStateStatus = import ./llm-state-status { inherit pkgs; };
   runMetrics = import ./run-metrics {
     inherit pkgs;

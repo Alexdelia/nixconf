@@ -6,6 +6,7 @@ pkgs.runCommand "run-plan-headless-check"
       (import ./. {
         inherit pkgs;
         agentCommit = import ../agent-commit { inherit pkgs; };
+        opencode = pkgs.opencode;
       })
     ];
   }
@@ -34,6 +35,7 @@ pkgs.runCommand "run-plan-headless-check"
     printf ' %s' "$@" > "$FAKE_DIR/argv"
     pwd > "$FAKE_DIR/cwd"
     command -v agent-commit > "$FAKE_DIR/agent-commit-path" || true
+    command -v run-metrics > "$FAKE_DIR/run-metrics-path" || true
     printf '%s\n' "$CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS" >> "$FAKE_DIR/ceiling"
     echo '{"type":"system"}'
     if [[ $FAKE_RESULT == ok ]]; then
@@ -98,13 +100,14 @@ pkgs.runCommand "run-plan-headless-check"
     for tool in Read Edit Write Glob Grep Agent Skill \
     	'Bash(git:*)' 'Bash(nix build:*)' 'Bash(nix flake check:*)' 'Bash(nix flake show:*)' 'Bash(nix eval:*)' \
     	'Bash(nix fmt:*)' 'Bash(nix log:*)' 'Bash(nix run:*)' 'Bash(agent-commit:*)' 'Bash(llm-state-status:*)' \
-    	'Bash(fd:*)' 'Bash(rg:*)' 'Bash(ls:*)' 'Bash(cat:*)' 'Bash(head:*)' 'Bash(tail:*)' 'Bash(wc:*)' \
+    	'Bash(run-metrics:*)' 'Bash(fd:*)' 'Bash(rg:*)' 'Bash(ls:*)' 'Bash(cat:*)' 'Bash(head:*)' 'Bash(tail:*)' 'Bash(wc:*)' \
     	'Bash(diff:*)' 'Bash(mkdir:*)' 'Bash(cp:*)'; do
     	expect_arg "$tool"
     done
 
     [[ $(< "$fake_dir/cwd") == "$(realpath "$TMPDIR/worktree")" ]] || fail "bad cwd: $(< "$fake_dir/cwd")"
     [[ -s "$fake_dir/agent-commit-path" ]] || fail "agent-commit not on PATH"
+    [[ -s "$fake_dir/run-metrics-path" ]] || fail "run-metrics not on PATH"
 
     log=$(log_list)
     [[ $(wc -l <<< "$log") -eq 1 ]] || fail "bad log count: $log"
