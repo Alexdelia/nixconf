@@ -27,7 +27,7 @@
 
     crane.url = "github:ipetkov/crane";
 
-    dev-flow.url = "github:Alexdelia/dev-flow/8a35822";
+    dev-flow.url = "github:Alexdelia/dev-flow/487d427";
 
     disko = {
       url = "github:nix-community/disko";
