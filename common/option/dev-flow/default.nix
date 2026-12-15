@@ -80,6 +80,13 @@ in
 
               default = true;
             };
+            hook_route = mkOption {
+              description = "command a session should use when `hook` is false";
+
+              type = types.nullOr types.str;
+
+              default = null;
+            };
           };
         }
       );

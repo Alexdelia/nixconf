@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -10,6 +11,8 @@ let
   llmGuide = "${home}/p/llm-guide";
   configDir = "${home}/.claude";
   cfg = config.programs.claude-code;
+  devFlowPackage = inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  hooks = import ./dev-flow/claude.nix { inherit pkgs devFlowPackage; };
   statusLine = import ./status-line { inherit lib pkgs; };
   settings = {
     effortLevel = "high";
@@ -22,6 +25,7 @@ let
     tui = "fullscreen";
     skipWorkflowUsageWarning = true;
     skipAutoPermissionPrompt = true;
+    inherit hooks;
     statusLine = {
       type = "command";
       command = "${statusLine}/bin/claude-status-line";

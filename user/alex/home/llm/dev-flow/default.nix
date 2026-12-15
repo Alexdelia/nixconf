@@ -8,6 +8,7 @@
 let
   home = config.home.homeDirectory;
   cfg = config.devFlow;
+  devFlowPackage = inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   linkSource =
     source: if lib.isDerivation source then source else config.lib.file.mkOutOfStoreSymlink source;
@@ -24,6 +25,7 @@ let
         seed
         prune
         hook
+        hook_route
         ;
       link = lib.mapAttrs (_: toString) repo.link;
     }) cfg.repo;
@@ -46,7 +48,9 @@ in
 
       xdg.dataFile = dataFile;
 
-      home.packages = [ inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+      dp.devFlow = "${devFlowPackage}/bin/dev-flow";
+
+      home.packages = [ devFlowPackage ];
     }
 
     # p roots and repos of the NixOS hosts; the work machine's list comes from cureety-home
