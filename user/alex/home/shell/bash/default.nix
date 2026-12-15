@@ -49,6 +49,24 @@ in
 
         complete -F _complete_alias "''${!BASH_ALIASES[@]}"
 
+        function dev_flow_jump() {
+        	local cwd_file directory status
+
+        	cwd_file="$(mktemp)" || return
+
+        	${config.dp.devFlow} worktree jump --cwd-file "$cwd_file" "$@"
+        	status=$?
+
+        	directory="$(<"$cwd_file")"
+        	rm -f -- "$cwd_file"
+
+        	if [[ -n $directory ]]; then
+        		cd -- "$directory"
+        	fi
+
+        	return "$status"
+        }
+
         PROMPT_COMMAND="''${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}history -a; history -c; history -r"
       '';
 
