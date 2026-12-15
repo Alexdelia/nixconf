@@ -64,7 +64,7 @@ pkgs.writeShellApplication {
     git diff --cached --quiet && refuse "nothing staged"
 
     email=$(harness_email)
-    trailer="Co-Authored-By: $model"
+    trailer="Assisted-by: $model"
     [[ -z $email ]] || trailer="$trailer <$email>"
 
     git commit -q -m "$subject" -m "$trailer"

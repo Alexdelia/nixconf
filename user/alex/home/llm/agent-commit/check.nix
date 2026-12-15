@@ -79,34 +79,34 @@ pkgs.runCommand "agent-commit-check"
     }
 
     expect_commit_two_args 'Opus 5.5' 'feat(app): add `x.y` probe' \
-    	$'feat(app): add `x.y` probe\n\nCo-Authored-By: Opus 5.5'
+    	$'feat(app): add `x.y` probe\n\nAssisted-by: Opus 5.5'
 
     expect_commit 'feat: opencode model' \
-    	$'feat: opencode model\n\nCo-Authored-By: '"${model.name}"$' <noreply@opencode.ai>' \
+    	$'feat: opencode model\n\nAssisted-by: '"${model.name}"$' <noreply@opencode.ai>' \
     	OPENCODE=1
 
     expect_commit 'feat: claude code model' \
-    	$'feat: claude code model\n\nCo-Authored-By: Opus 5.5 <noreply@anthropic.com>' \
+    	$'feat: claude code model\n\nAssisted-by: Opus 5.5 <noreply@anthropic.com>' \
     	CLAUDECODE=1
 
     expect_commit 'feat: both markers' \
-    	$'feat: both markers\n\nCo-Authored-By: Opus 5.5 <noreply@anthropic.com>' \
+    	$'feat: both markers\n\nAssisted-by: Opus 5.5 <noreply@anthropic.com>' \
     	CLAUDECODE=1 OPENCODE=1
 
     expect_commit 'feat: model from env' \
-    	$'feat: model from env\n\nCo-Authored-By: Claude Code <noreply@opencode.ai>' \
+    	$'feat: model from env\n\nAssisted-by: Claude Code <noreply@opencode.ai>' \
     	OPENCODE=1 'AGENT_MODEL=Claude Code'
 
     expect_commit 'feat: model from env on claude code' \
-    	$'feat: model from env on claude code\n\nCo-Authored-By: Opus 5.5 <noreply@anthropic.com>' \
+    	$'feat: model from env on claude code\n\nAssisted-by: Opus 5.5 <noreply@anthropic.com>' \
     	CLAUDECODE=1 'AGENT_MODEL=Opus 5.5'
 
     expect_commit 'feat: empty model falls back' \
-    	$'feat: empty model falls back\n\nCo-Authored-By: '"${model.name}"$' <noreply@opencode.ai>' \
+    	$'feat: empty model falls back\n\nAssisted-by: '"${model.name}"$' <noreply@opencode.ai>' \
     	OPENCODE=1 AGENT_MODEL=
 
     expect_commit_two_args 'custom model' 'feat: model override with a marker' \
-    	$'feat: model override with a marker\n\nCo-Authored-By: custom model <noreply@opencode.ai>' \
+    	$'feat: model override with a marker\n\nAssisted-by: custom model <noreply@opencode.ai>' \
     	OPENCODE=1
 
     stage_change
@@ -119,13 +119,13 @@ pkgs.runCommand "agent-commit-check"
     git reset -q
 
     expect_commit_two_args 'Opus 5.5' 'fix: `a::b` path' \
-    	$'fix: `a::b` path\n\nCo-Authored-By: Opus 5.5'
+    	$'fix: `a::b` path\n\nAssisted-by: Opus 5.5'
     expect_commit_two_args 'Opus 5.5' 'dep: nix flake update' \
-    	$'dep: nix flake update\n\nCo-Authored-By: Opus 5.5'
+    	$'dep: nix flake update\n\nAssisted-by: Opus 5.5'
 
     body=$(printf 'x%.0s' $(seq 1 74))
     expect_commit_two_args 'Opus 5.5' "feat: $body" \
-    	"feat: $body"$'\n\nCo-Authored-By: Opus 5.5'
+    	"feat: $body"$'\n\nAssisted-by: Opus 5.5'
     expect_refuse_two_args 'Opus 5.5' "feat: ''${body}y"
 
     expect_refuse_two_args 'Opus 5.5' 'Feat: x'
