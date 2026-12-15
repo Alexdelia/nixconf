@@ -24,8 +24,9 @@ pkgs.writeShellApplication {
     }
 
     usage_summary() {
-    	[[ -f $1 ]] || return 0
-    	jaq -s -r --arg plan "$2" '
+    	local file_list=("$root"/usage/*/*.jsonl)
+    	[[ ''${#file_list[@]} -gt 0 ]] || return 0
+    	gawk '1' "''${file_list[@]}" | jaq -s -r --arg plan "$1" '
     		[.[] | select(.plan == $plan)] as $plan_line_list
     		| if ($plan_line_list | length) == 0 then empty
     			else [
@@ -34,7 +35,7 @@ pkgs.writeShellApplication {
     				($plan_line_list | map(.cost_usd // 0) | add // 0)
     			] | @tsv
     			end
-    	' "$1"
+    	'
     }
 
     branch_row() {
@@ -48,7 +49,7 @@ pkgs.writeShellApplication {
     		repo=''${relative%%/*}
     		branch=''${relative#*/branch/}
     		branch=''${branch%%/*}
-    		usage=$(usage_summary "$root/usage/$repo/$branch.jsonl" "$repo/$branch")
+    		usage=$(usage_summary "$repo/$branch")
     		branch_row "$file" "$repo/$branch" "$(open_question_count "''${file%/progress.md}/question.md")" "$usage"
     	done
     }

@@ -81,22 +81,25 @@ pkgs.writeShellApplication {
 
     append_record() {
     	local phase=$1 model=$2 input=$3 cache_write=$4 cache_read=$5 output_tokens=$6 cost=$7 wall_ms=$8 turns=$9 denials=''${10}
-    	jaq -n -c \
-    		--arg phase "$phase" \
-    		--arg model "$model" \
-    		--argjson input "$input" \
-    		--argjson cache_write "$cache_write" \
-    		--argjson cache_read "$cache_read" \
-    		--argjson output_tokens "$output_tokens" \
-    		--argjson cost "$cost" \
-    		--argjson wall_ms "$wall_ms" \
-    		--argjson turns "$turns" \
-    		--argjson denials "$denials" \
-    		'{phase: $phase, model: $model, input: $input, cache_write: $cache_write, cache_read: $cache_read, output: $output_tokens, cost: $cost, wall_ms: $wall_ms, turns: $turns, denials: $denials}' >> "$record_file"
+    	record_list+=("$(
+    		jaq -n -c \
+    			--arg phase "$phase" \
+    			--arg model "$model" \
+    			--argjson input "$input" \
+    			--argjson cache_write "$cache_write" \
+    			--argjson cache_read "$cache_read" \
+    			--argjson output_tokens "$output_tokens" \
+    			--argjson cost "$cost" \
+    			--argjson wall_ms "$wall_ms" \
+    			--argjson turns "$turns" \
+    			--argjson denials "$denials" \
+    			'{phase: $phase, model: $model, input: $input, cache_write: $cache_write, cache_read: $cache_read, output: $output_tokens, cost: $cost, wall_ms: $wall_ms, turns: $turns, denials: $denials}'
+    	)")
     }
 
     folder=
     worktree_list=()
+    record_list=()
     while [[ $# -gt 0 ]]; do
     	case $1 in
     		--worktree)
@@ -120,8 +123,7 @@ pkgs.writeShellApplication {
     output_root="''${HOME}/p/llm-state/usage/$repo"
     mkdir -p "$output_root"
     output_file="$output_root/$slug.jsonl"
-    record_file=$(mktemp)
-    trap 'rm -f "$record_file"' EXIT
+    today=$(LC_ALL=C gawk 'BEGIN { print strftime("%Y-%m-%d") }')
     export LC_ALL=C TZ=UTC
 
     claude_filter='
@@ -193,9 +195,8 @@ pkgs.writeShellApplication {
     	done < <(jaq -r '.[]? | [.id, .directory] | @tsv' <<< "$list" 2> /dev/null)
     done
 
-    if [[ -s $record_file ]]; then
-    	today=$(gawk 'BEGIN { print strftime("%Y-%m-%d") }')
-    	aggregated=$(jaq -s -c \
+    if [[ ''${#record_list[@]} -gt 0 ]]; then
+    	aggregated=$(printf '%s\n' "''${record_list[@]}" | jaq -s -c \
     		--arg plan "$repo/$slug" \
     		--arg date "$today" '
     		sort_by([.phase, .model])
@@ -214,7 +215,7 @@ pkgs.writeShellApplication {
     			wall_ms: (map(.wall_ms) | add // 0),
     			turns: (map(.turns) | add // 0),
     			denials: (map(.denials) | add // 0)
-    		}) | .[]' "$record_file")
+    		}) | .[]')
     	printf '%s\n' "$aggregated" > "$output_file"
     else
     	: > "$output_file"
