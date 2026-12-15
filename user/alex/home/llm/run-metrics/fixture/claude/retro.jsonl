@@ -1,0 +1,2 @@
+{"type":"user","cwd":"/WORKTREE","timestamp":"2026-12-14T10:02:00.000Z","message":{"role":"user","content":"phase: retro\nReview proposals"}}
+{"type":"assistant","cwd":"/WORKTREE","timestamp":"2026-12-14T10:02:03.000Z","message":{"role":"assistant","model":"claude-opus-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":3,"cache_read_input_tokens":4,"output_tokens":5}}}

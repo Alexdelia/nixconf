@@ -16,6 +16,14 @@ pkgs.writeShellApplication {
     	fi
     }
 
+    harness_email() {
+    	if [[ -n ''${CLAUDECODE:-} ]]; then
+    		printf 'noreply@anthropic.com'
+    	elif [[ -n ''${OPENCODE:-} ]]; then
+    		printf 'noreply@opencode.ai'
+    	fi
+    }
+
     case $# in
     	1)
     		model=''${AGENT_MODEL:-$(harness_model)} || {
@@ -55,6 +63,10 @@ pkgs.writeShellApplication {
 
     git diff --cached --quiet && refuse "nothing staged"
 
-    git commit -q -m "$subject" -m "Co-Authored-By: $model"
+    email=$(harness_email)
+    trailer="Co-Authored-By: $model"
+    [[ -z $email ]] || trailer="$trailer <$email>"
+
+    git commit -q -m "$subject" -m "$trailer"
   '';
 }

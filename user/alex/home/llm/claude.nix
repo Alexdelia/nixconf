@@ -55,8 +55,16 @@ in
 
   programs.claude-code = {
     enable = true;
+    package = pkgs.unstable.claude-code;
     mutableSettings = true;
     inherit configDir;
+
+    plugins.claude-code-wakatime = pkgs.fetchFromGitHub {
+      owner = "wakatime";
+      repo = "claude-code-wakatime";
+      rev = "v4.1.2";
+      hash = "sha256-3vm7c9J2qfMhLHT9ptqcG25D6qu0wrhA164Un8N1rbM=";
+    };
 
     inherit settings;
   };
@@ -69,13 +77,15 @@ in
       "${configDir}/agents".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/agents";
       "${configDir}/skills/run-plan".source =
         config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/run-plan";
+      "${configDir}/skills/scan".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/scan";
       "${configDir}/skills/terse".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/skills/terse";
+      "${configDir}/rules".source = config.lib.file.mkOutOfStoreSymlink "${llmGuide}/rules";
     };
 
     activation = {
       claudeGuideCheck = lib.hm.dag.entryBefore [ "linkGeneration" ] ''
         missing=()
-        for path in ${llmGuide}/AGENTS.md ${llmGuide}/agents ${llmGuide}/skills/run-plan ${llmGuide}/skills/terse; do
+        for path in ${llmGuide}/AGENTS.md ${llmGuide}/agents ${llmGuide}/skills/run-plan ${llmGuide}/skills/scan ${llmGuide}/skills/terse ${llmGuide}/rules; do
         	if [[ ! -e $path ]]; then
         		missing+=("$path")
         	fi

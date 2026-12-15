@@ -109,5 +109,15 @@
     // (import ./hooks.nix {
       inherit inputs;
       inherit hosts;
-    });
+    })
+    // {
+      packages.x86_64-linux.run-metrics =
+        let
+          pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
+        in
+        import ./user/alex/home/llm/run-metrics {
+          inherit pkgs;
+          opencode = inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.opencode;
+        };
+    };
 }

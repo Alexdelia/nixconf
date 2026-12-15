@@ -1,9 +1,13 @@
 {
   pkgs,
   agentCommit,
+  opencode,
 }:
 let
   allowlist = import ./allowlist.nix;
+  runMetrics = import ../run-metrics {
+    inherit pkgs opencode;
+  };
 in
 pkgs.writeShellApplication {
   name = "run-plan-headless";
@@ -14,7 +18,10 @@ pkgs.writeShellApplication {
       jaq
       uutils-coreutils-noprefix
     ]
-    ++ [ agentCommit ];
+    ++ [
+      agentCommit
+      runMetrics
+    ];
   excludeShellChecks = [ "SC2016" ];
   text = ''
     usage() {
@@ -81,16 +88,21 @@ pkgs.writeShellApplication {
     }
 
     session_metric_of() {
-    	jaq -c 'select(.type == "result")' "$1" 2> /dev/null | jaq -sc 'if length == 0 then empty else {result: (last.result // last.subtype), cost: (last.total_cost_usd // 0), duration_ms: (map(.duration_ms // 0) | add), turns: (map(.num_turns // 0) | add), denials: (map(.permission_denials // [] | length) | add)} end'
+    	jaq -c 'select(.type == "result")' "$1" 2> /dev/null | jaq -sc 'if length == 0 then empty else {result: (last.result // last.subtype), subtype: (last.subtype // ""), cost: (last.total_cost_usd // 0), duration_ms: (map(.duration_ms // 0) | add), turns: (map(.num_turns // 0) | add), denials: (map(.permission_denials // [] | length) | add)} end'
     }
 
     summarize() {
-    	local metric=$1
+    	local metric=$1 folder=$2 next
     	if [[ -z $metric ]]; then
     		printf 'session: no result event\n'
     		return 0
     	fi
     	jaq -r '.result' <<< "$metric"
+    	if [[ $(jaq -r '.subtype' <<< "$metric") == error_max_budget_usd ]]; then
+    		next=$(frontmatter_value next "$folder/progress.md")
+    		printf 'budget exhausted: spent %s usd, tasks left: %s; relaunch with a higher --budget\n' \
+    			"$(jaq -r 'def usd: . * 100 | round / 100; .cost | usd' <<< "$metric")" "''${next:-none}"
+    	fi
     	jaq -r 'def usd: . * 100 | round / 100; "session: cost \(.cost | usd) usd, \(.duration_ms) ms, \(.turns) turns, \(.denials) denials"' <<< "$metric"
     }
 
@@ -155,7 +167,7 @@ pkgs.writeShellApplication {
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=$((agent_wait * 60000)) claude -p "/run-plan $folder" "''${claude_flag[@]}" > "$log" || session_status=$?
 
     metric=$(session_metric_of "$log") || true
-    summarize "$metric"
+    summarize "$metric" "$folder"
     exit "$session_status"
   '';
 }

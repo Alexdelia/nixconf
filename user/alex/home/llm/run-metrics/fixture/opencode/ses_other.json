@@ -1,0 +1,36 @@
+{
+	"info": {
+		"id": "ses_other",
+		"model": {
+			"id": "deepseek-v4.1-flash"
+		},
+		"cost": 9,
+		"tokens": {
+			"input": 999,
+			"output": 999,
+			"cache": {
+				"read": 999,
+				"write": 999
+			}
+		},
+		"time": {
+			"created": 3000000,
+			"updated": 3001000
+		},
+		"location": {
+			"directory": "/home/alex/p/other/main"
+		}
+	},
+	"messages": [
+		{
+			"id": "m1",
+			"type": "user",
+			"text": "/run-plan other"
+		},
+		{
+			"id": "m2",
+			"type": "assistant",
+			"content": []
+		}
+	]
+}

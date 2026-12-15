@@ -1,0 +1,36 @@
+{
+	"info": {
+		"id": "ses_build_2",
+		"model": {
+			"id": "deepseek-v4.1-flash",
+			"providerID": "opencode-go"
+		},
+		"tokens": {
+			"input": 1,
+			"output": 2,
+			"cache": {
+				"read": 3,
+				"write": 0
+			}
+		},
+		"time": {
+			"created": 2000000,
+			"updated": 2003000
+		},
+		"location": {
+			"directory": "/WORKTREE"
+		}
+	},
+	"messages": [
+		{
+			"id": "m1",
+			"type": "user",
+			"text": "/run-plan demo two"
+		},
+		{
+			"id": "m2",
+			"type": "assistant",
+			"content": []
+		}
+	]
+}

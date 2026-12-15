@@ -95,6 +95,11 @@ let
           stages = [ "pre-commit" ];
         };
 
+        gitleaks = {
+          enable = true;
+          stages = [ "pre-commit" ];
+        };
+
         shellcheck = {
           enable = true;
           stages = [ "pre-commit" ];
@@ -163,6 +168,14 @@ let
     };
 
     run-plan-headless = import ./user/alex/home/llm/run-plan-headless/check.nix {
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
+    };
+
+    llm-state-status = import ./user/alex/home/llm/llm-state-status/check.nix {
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
+    };
+
+    run-metrics = import ./user/alex/home/llm/run-metrics/check.nix {
       pkgs = inputs.nixpkgs.legacyPackages.${system};
     };
   });
