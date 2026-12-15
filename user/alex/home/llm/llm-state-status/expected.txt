@@ -2,9 +2,11 @@
   eta/zero         build    1/2  wait agent  2026-12-05  q0  leading zero
 3 toolkit on cli-core
   alpha/user-new   build    3/5  wait user   2026-12-10  q1  user commits Task 3: on go
+    usage 290 tok  3.0 min  0.75 usd
   alpha/user-old   land     1/1  wait user   2026-12-08  q0  archive after install
   zeta/trailing    build    2/5  wait user   2026-12-01  q0  trailing space
   alpha/agent-new  review   4/5  wait agent  2026-12-11  q0  review Task 4
+    usage 7 tok  0.5 min
   beta/agent-old   spec     0/6  wait none   2026-12-01  q0  plan on go
 4 toolkit environment matches prod
   beta/env         blocked  7/8  wait user   2026-12-10  q2  Task 8 on go

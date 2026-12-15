@@ -1,0 +1,26 @@
+[
+	{
+		"id": "ses_build_1",
+		"title": "build one",
+		"updated": 1002000,
+		"created": 1000000,
+		"projectId": "project",
+		"directory": "/WORKTREE"
+	},
+	{
+		"id": "ses_build_2",
+		"title": "build two",
+		"updated": 2003000,
+		"created": 2000000,
+		"projectId": "project",
+		"directory": "/WORKTREE"
+	},
+	{
+		"id": "ses_other",
+		"title": "other",
+		"updated": 3001000,
+		"created": 3000000,
+		"projectId": "project",
+		"directory": "/home/alex/p/other/main"
+	}
+]
