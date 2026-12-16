@@ -86,6 +86,8 @@ pkgs.runCommand "run-plan-headless-check"
 
     argv=$(< "$fake_dir/argv")
     expect_arg "-p /run-plan $folder"
+    printf -v old_tool 'Bash(%s%s:*)' 'llm-' 'state-status'
+    [[ "$argv " != *" $old_tool "* ]] || fail "old allowlist entry present"
     expect_arg "--model opus"
     expect_arg "--permission-mode acceptEdits"
     expect_arg "--add-dir $state_root"
@@ -99,7 +101,7 @@ pkgs.runCommand "run-plan-headless-check"
     done
     for tool in Read Edit Write Glob Grep Agent Skill \
     	'Bash(git:*)' 'Bash(nix build:*)' 'Bash(nix flake check:*)' 'Bash(nix flake show:*)' 'Bash(nix eval:*)' \
-    	'Bash(nix fmt:*)' 'Bash(nix log:*)' 'Bash(nix run:*)' 'Bash(agent-commit:*)' 'Bash(llm-state-status:*)' \
+    	'Bash(nix fmt:*)' 'Bash(nix log:*)' 'Bash(nix run:*)' 'Bash(agent-commit:*)' 'Bash(dev-flow view:*)' \
     	'Bash(run-metrics:*)' 'Bash(fd:*)' 'Bash(rg:*)' 'Bash(ls:*)' 'Bash(cat:*)' 'Bash(head:*)' 'Bash(tail:*)' 'Bash(wc:*)' \
     	'Bash(diff:*)' 'Bash(mkdir:*)' 'Bash(cp:*)'; do
     	expect_arg "$tool"
