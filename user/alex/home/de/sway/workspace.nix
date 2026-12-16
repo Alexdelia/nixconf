@@ -47,11 +47,48 @@ let
     	printf '%s' "$ri"
     }
 
+    role_index() {
+    	local k=1 r
+    	for r in "''${role[@]}"; do
+    		if [ "$r" = "$1" ]; then
+    			printf '%s' "$k"
+    			return 0
+    		fi
+    		k=$((k + 1))
+    	done
+    	return 1
+    }
+
     activity_new() {
     	local id
-    	id="branch-$(date +%H%M%S)"
+    	id="''${1:-branch-$(date +%H%M%S)}"
     	rg -qFx "$id" "$state/list" || printf '%s\n' "$id" >>"$state/list"
     	printf '%s' "$id"
+    }
+
+    activity_rename() {
+    	local old="$1" new="$2" i
+    	[ "$old" = "$new" ] && return 0
+    	for ((i = 1; i < global_from; i++)); do
+    		swaymsg "rename workspace \"$(ws_name "$i" "$old")\" to \"$(ws_name "$i" "$new")\"" >/dev/null || true
+    	done
+    	rg -vFx "$old" "$state/list" >"$state/list.tmp" || true
+    	if ! rg -qFx "$new" "$state/list.tmp"; then
+    		printf '%s\n' "$new" >>"$state/list.tmp"
+    	fi
+    	mv "$state/list.tmp" "$state/list"
+    	if [ "$(cur)" = "$old" ]; then
+    		printf '%s\n' "$new" >"$state/current"
+    	fi
+    }
+
+    activity_activate() {
+    	local act="$1"
+    	if ! rg -qFx "$act" "$state/list"; then
+    		printf 'no such activity: %s\n' "$act" >&2
+    		return 1
+    	fi
+    	activity_enter "$act"
     }
 
     activity_next() {
@@ -100,12 +137,15 @@ let
     name: body:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = with pkgs; [
-        sway
-        jaq
-        uutils-coreutils-noprefix
-        ripgrep
-      ];
+      runtimeInputs =
+        (with pkgs; [
+          sway
+          jaq
+          uutils-coreutils-noprefix
+          ripgrep
+          foot
+        ])
+        ++ [ config.programs.claude-code.package ];
       inheritPath = false;
       excludeShellChecks = [ "SC2016" ];
       text = prelude + body;
@@ -214,6 +254,63 @@ let
     done
   '';
 
+  devFlowDesktop = mkScript "dev-flow-desktop" /* bash */ ''
+    wait_for_window() {
+    	local app="$1" i
+    	for ((i = 0; i < 100; i++)); do
+    		if swaymsg -t get_tree | jaq -e --arg app "$app" '.. | objects | select(.app_id? == $app) | true' >/dev/null 2>&1; then
+    			return 0
+    		fi
+    		sleep 0.05
+    	done
+    	return 1
+    }
+
+    launch_on_role() {
+    	local act="$1" role_name="$2" app="$3" dir="$4" target
+    	shift 4
+    	target="$(ws_name "$(role_index "$role_name")" "$act")"
+    	swaymsg workspace "$target" >/dev/null
+    	foot --app-id="$app" --working-directory="$dir" "$@" >/dev/null 2>&1 &
+    	wait_for_window "$app"
+    }
+
+    command="$1"
+    shift
+    case "$command" in
+    	current)
+    		cur
+    		printf '\n'
+    		;;
+    	rename)
+    		activity_rename "$1" "$2"
+    		;;
+    	activate)
+    		activity_activate "$1"
+    		;;
+    	open)
+    		name="$1"
+    		dir="$2"
+    		shift 2
+    		if [ "$1" = "--" ]; then shift; fi
+    		command -v foot >/dev/null || { printf 'foot: not found\n' >&2; exit 1; }
+    		command -v claude >/dev/null || { printf 'claude: not found\n' >&2; exit 1; }
+    		[ -d "$dir" ] || { printf 'directory not found: %s\n' "$dir" >&2; exit 1; }
+    		activity_new "$name" >/dev/null
+    		activity_enter "$name"
+    		suffix="$$-$(date +%s)"
+    		app_tty="dev-flow-tty-$suffix"
+    		app_tui="dev-flow-tui-$suffix"
+    		launch_on_role "$name" tty "$app_tty" "$dir" || { printf 'foot: window did not open\n' >&2; exit 1; }
+    		launch_on_role "$name" tui "$app_tui" "$dir" claude "$@" || { printf 'claude: window did not open\n' >&2; exit 1; }
+    		;;
+    	*)
+    		printf 'unknown desktop command: %s\n' "$command" >&2
+    		exit 64
+    		;;
+    esac
+  '';
+
   gridBind =
     lib.range 1 10
     |> lib.concatMap (
@@ -255,6 +352,7 @@ in
       activityCycle
       activityCycleMove
       activityClose
+      devFlowDesktop
     ];
 
     wayland.windowManager.sway.config.keybindings = lib.mkOptionDefault (

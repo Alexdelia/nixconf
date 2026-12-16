@@ -6,10 +6,10 @@
     "process"
     "5"
     "6"
-    "7"
+    "status"
     "music"
     "communication"
     "browser"
   ];
-  globalFrom = 8;
+  globalFrom = 7;
 }

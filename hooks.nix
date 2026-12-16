@@ -171,10 +171,6 @@ let
       pkgs = inputs.nixpkgs.legacyPackages.${system};
     };
 
-    llm-state-status = import ./user/alex/home/llm/llm-state-status/check.nix {
-      pkgs = inputs.nixpkgs.legacyPackages.${system};
-    };
-
     run-metrics = import ./user/alex/home/llm/run-metrics/check.nix {
       pkgs = inputs.nixpkgs.legacyPackages.${system};
     };

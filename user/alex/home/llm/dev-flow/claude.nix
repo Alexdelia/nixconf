@@ -26,6 +26,23 @@ let
       exec dev-flow worktree guard
     '';
   };
+
+  sessionHook =
+    suffix: event:
+    pkgs.writeShellApplication {
+      name = "dev-flow-session-${suffix}";
+      runtimeInputs = [ devFlowPackage ];
+      text = ''
+        exec dev-flow session hook ${event}
+      '';
+    };
+
+  sessionStart = sessionHook "start" "session-start";
+  sessionPrompt = sessionHook "prompt" "user-prompt-submit";
+  sessionStop = sessionHook "stop" "stop";
+  sessionNotification = sessionHook "notification" "notification";
+  sessionEnd = sessionHook "end" "session-end";
+  sessionCwdChanged = sessionHook "cwd-changed" "cwd-changed";
 in
 {
   WorktreeCreate = [
@@ -58,6 +75,72 @@ in
         {
           type = "command";
           command = "${worktreeGuard}/bin/dev-flow-worktree-guard";
+        }
+      ];
+    }
+  ];
+
+  SessionStart = [
+    {
+      hooks = [
+        {
+          type = "command";
+          command = "${sessionStart}/bin/dev-flow-session-start";
+        }
+      ];
+    }
+  ];
+
+  UserPromptSubmit = [
+    {
+      hooks = [
+        {
+          type = "command";
+          command = "${sessionPrompt}/bin/dev-flow-session-prompt";
+        }
+      ];
+    }
+  ];
+
+  Stop = [
+    {
+      hooks = [
+        {
+          type = "command";
+          command = "${sessionStop}/bin/dev-flow-session-stop";
+        }
+      ];
+    }
+  ];
+
+  Notification = [
+    {
+      hooks = [
+        {
+          type = "command";
+          command = "${sessionNotification}/bin/dev-flow-session-notification";
+        }
+      ];
+    }
+  ];
+
+  SessionEnd = [
+    {
+      hooks = [
+        {
+          type = "command";
+          command = "${sessionEnd}/bin/dev-flow-session-end";
+        }
+      ];
+    }
+  ];
+
+  CwdChanged = [
+    {
+      hooks = [
+        {
+          type = "command";
+          command = "${sessionCwdChanged}/bin/dev-flow-session-cwd-changed";
         }
       ];
     }

@@ -29,6 +29,7 @@ in
 
       # window manager
       "${modifier}+Shift+q" = "kill";
+      "${modifier}+Shift+v" = "exec ${config.dp.term} -e ${config.dp.devFlow} view --pick";
 
       # media audio
       "XF86AudioPlay" = "exec ${playerctl} play-pause";

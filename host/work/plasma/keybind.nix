@@ -29,6 +29,7 @@ in
   programs.plasma = {
     shortcuts = {
       kwin = desktopSwitch;
+      "services/net.local.view.desktop"._launch = "Meta+Shift+V";
 
       plasmashell."activate application launcher" = [ "Meta+F1" ];
     };

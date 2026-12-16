@@ -7,6 +7,17 @@
 let
   role = import ../../../user/alex/home/de/sway/role.nix;
 
+  roleIndex =
+    name:
+    let
+      find =
+        index: names: if builtins.head names == name then index else find (index + 1) (builtins.tail names);
+    in
+    find 1 role.list;
+
+  ttyIndex = roleIndex "tty";
+  tuiIndex = roleIndex "tui";
+
   qdbus = "${pkgs.kdePackages.qttools}/bin/qdbus";
 
   wallpaper = toString config.programs.plasma.workspace.wallpaper;
@@ -120,22 +131,123 @@ let
     	" >/dev/null
     }
 
+    state_dir="''${XDG_STATE_HOME:-$HOME/.local/state}/dev-flow"
+    base_state="$state_dir/plasma-base-activity"
+
     new_activity() {
-    	am AddActivity "branch-$(date +%H%M%S)"
+    	am AddActivity "''${1:-branch-$(date +%H%M%S)}"
+    }
+
+    activity_id_exists() {
+    	local want="$1" id
+    	while IFS= read -r id; do
+    		if [ "$id" = "$want" ]; then return 0; fi
+    	done < <(am ListActivities)
+    	return 1
+    }
+
+    activity_id_by_name() {
+    	local want="$1" id
+    	while IFS= read -r id; do
+    		if [ "$(am ActivityName "$id")" = "$want" ]; then
+    			printf '%s' "$id"
+    			return 0
+    		fi
+    	done < <(am ListActivities)
+    	return 1
+    }
+
+    activity_named() {
+    	local name="$1" id
+    	if id="$(activity_id_by_name "$name")"; then
+    		printf '%s' "$id"
+    	else
+    		new_activity "$name"
+    	fi
     }
 
     base_activity() {
-    	local id
-    	while read -r id; do
-    		case "$(am ActivityName "$id")" in
-    			branch-*) ;;
-    			*)
+    	local id name fallback=""
+    	local -a acts=()
+    	if [ -s "$base_state" ]; then
+    		id="$(<"$base_state")"
+    		if activity_id_exists "$id"; then
+    			printf '%s' "$id"
+    			return 0
+    		fi
+    	fi
+    	mapfile -t acts < <(am ListActivities)
+    	for id in "''${acts[@]}"; do
+    		name="$(am ActivityName "$id")"
+    		case "$name" in
+    			default|Default)
+    				mkdir -p "$state_dir"
+    				printf '%s\n' "$id" >"$base_state"
     				printf '%s' "$id"
     				return 0
     				;;
+    			branch-*|*/*) ;;
+    			*)
+    				if [ -z "$fallback" ]; then fallback="$id"; fi
+    				;;
     		esac
-    	done < <(am ListActivities)
-    	am CurrentActivity
+    	done
+    	if [ -n "$fallback" ]; then
+    		id="$fallback"
+    	else
+    		id="$(new_activity default)"
+    	fi
+    	mkdir -p "$state_dir"
+    	printf '%s\n' "$id" >"$base_state"
+    	printf '%s' "$id"
+    }
+
+    kwin_open_watch() {
+    	local name="$1" activity_id="$2" tty_app="$3" tui_app="$4" file
+    	file="$(mktemp --suffix=.js)"
+    	printf '%s\n' \
+    		'const targets = {' >"$file"
+    	printf '\t"%s": { desktop: %s },\n' "$tty_app" ${toString ttyIndex} >>"$file"
+    	printf '\t"%s": { desktop: %s }\n' "$tui_app" ${toString tuiIndex} >>"$file"
+    	printf '%s\n' \
+    		'};' \
+    		'let remaining = 2;' \
+    		'function apply(window) {' \
+    		'	if (!window) {' \
+    		'		return;' \
+    		'	}' \
+    		'	const keys = [ window.resourceClass, window.resourceName ];' \
+    		'	for (const key of keys) {' \
+    		'		if (key && targets[key]) {' \
+    		'			const target = targets[key];' \
+    		'			const desktop = workspace.desktops[target.desktop - 1];' \
+    		'			if (desktop) {' \
+    		'				window.desktops = [ desktop ];' \
+    		'			}' >>"$file"
+    	printf '\t\t\twindow.activities = [ "%s" ];\n' "$activity_id" >>"$file"
+    	printf '%s\n' \
+    		'			delete targets[key];' \
+    		'			remaining -= 1;' \
+    		'			if (remaining === 0) {' \
+    		'				callDBus(' \
+    		'					"org.kde.KWin",' \
+    		'					"/Scripting",' \
+    		'					"org.kde.kwin.Scripting",' \
+    		'					"unloadScript",' >>"$file"
+    	printf '\t\t\t\t\t"%s"\n' "$name" >>"$file"
+    	printf '%s\n' \
+    		'				);' \
+    		'			}' \
+    		'			break;' \
+    		'		}' \
+    		'	}' \
+    		'}' \
+    		'workspace.windowAdded.connect(apply);' \
+    		'workspace.windowList().forEach(apply);' >>"$file"
+    	${qdbus} org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$name" >/dev/null 2>&1 || true
+    	${qdbus} org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$file" "$name" >/dev/null
+    	${qdbus} org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null
+    	rm -f "$file"
     }
   '';
 
@@ -143,7 +255,14 @@ let
     name: body:
     pkgs.writeShellApplication {
       inherit name;
-      runtimeInputs = [ pkgs.uutils-coreutils-noprefix ];
+      runtimeInputs =
+        with pkgs;
+        [
+          uutils-coreutils-noprefix
+          ripgrep
+          foot
+        ]
+        ++ [ config.programs.claude-code.package ];
       text = prelude + body;
     };
 
@@ -276,6 +395,64 @@ let
     "
   '';
 
+  devFlowDesktop = mkScript "dev-flow-desktop" /* bash */ ''
+    command="$1"
+    shift
+    case "$command" in
+    	current)
+    		id="$(am CurrentActivity)"
+    		am ActivityName "$id"
+    		;;
+    	rename)
+    		old="$1"
+    		new="$2"
+    		if ! id="$(activity_id_by_name "$old")"; then
+    			printf 'no such activity: %s\n' "$old" >&2
+    			exit 1
+    		fi
+    		am SetActivityName "$id" "$new"
+    		;;
+    	activate)
+    		if ! id="$(activity_id_by_name "$1")"; then
+    			printf 'no such activity: %s\n' "$1" >&2
+    			exit 1
+    		fi
+    		want="$(desktop)"
+    		am SetCurrentActivity "$id" >/dev/null
+    		keep_desktop "$want"
+    		;;
+    	open)
+    		name="$1"
+    		dir="$2"
+    		shift 2
+    		if [ "$1" = "--" ]; then shift; fi
+    		command -v foot >/dev/null || { printf 'foot: not found\n' >&2; exit 1; }
+    		command -v claude >/dev/null || { printf 'claude: not found\n' >&2; exit 1; }
+    		[ -d "$dir" ] || { printf 'directory not found: %s\n' "$dir" >&2; exit 1; }
+    		id="$(activity_named "$name")"
+    		want="$(desktop)"
+    		am SetCurrentActivity "$id" >/dev/null
+    		keep_desktop "$want"
+    		suffix="$$-$(date +%s)"
+    		tty_app="dev-flow-tty-$suffix"
+    		tui_app="dev-flow-tui-$suffix"
+    		kwin_open_watch "dev-flow-open-$suffix" "$id" "$tty_app" "$tui_app"
+    		foot --app-id="$tty_app" --working-directory="$dir" >/dev/null 2>&1 &
+    		foot --app-id="$tui_app" --working-directory="$dir" claude "$@" >/dev/null 2>&1 &
+    		kwin_js focus-tui "
+    			const d = workspace.desktops[${toString (tuiIndex - 1)}];
+    			if (d) {
+    				workspace.currentDesktop = d;
+    			}
+    		"
+    		;;
+    	*)
+    		printf 'unknown desktop command: %s\n' "$command" >&2
+    		exit 64
+    		;;
+    esac
+  '';
+
   shifted = [
     "!"
     "@"
@@ -306,6 +483,7 @@ in
     activityMove
     activityClose
     wsMove
+    devFlowDesktop
   ];
 
   systemd.user.services = {
@@ -336,6 +514,14 @@ in
     "net.local.activity-next" = launcher activityNext;
     "net.local.activity-move" = launcher activityMove;
     "net.local.activity-close" = launcher activityClose;
+
+    "net.local.view" = {
+      name = "dev-flow view";
+      exec = "${config.dp.term} -e ${config.dp.devFlow} view --pick";
+      noDisplay = true;
+      startupNotify = false;
+      type = "Application";
+    };
 
     "net.local.ws-move" = (launcher wsMove) // {
       actions =
