@@ -10,8 +10,10 @@ pkgs.writeShellApplication {
   ];
   excludeShellChecks = [ "SC2016" ];
   text = ''
+    export LC_ALL=C TZ=UTC
+
     usage() {
-    	printf 'usage: %s <branch folder> --worktree <path>...\n' "$0" >&2
+    	printf 'usage: %s <branch folder> --worktree <path>... [--since <value>]\n' "$0" >&2
     	exit 64
     }
 
@@ -50,9 +52,10 @@ pkgs.writeShellApplication {
     }
 
     timestamp_ms() {
-    	gawk -v input="$1" '
-    		function to_ms(text,   clean, frac, ms) {
+    	LC_ALL=C TZ=UTC gawk -v input="$1" '
+    		function to_ms(text,   clean, frac, ms, epoch) {
     			if (text == "") return 0
+    			if (text ~ /^[0-9]+$/) return text + 0
     			clean = text
     			sub(/Z$/, "", clean)
     			frac = ""
@@ -62,10 +65,31 @@ pkgs.writeShellApplication {
     			}
     			ms = substr(frac "000", 1, 3) + 0
     			gsub(/[-T:]/, " ", clean)
-    			return mktime(clean) * 1000 + ms
+    			epoch = mktime(clean)
+    			if (epoch < 0 || strftime("%Y %m %d %H %M %S", epoch) != clean) return -1
+    			return epoch * 1000 + ms
     		}
     		BEGIN { print to_ms(input) }
     	'
+    }
+
+    iso_time_pattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$'
+
+    iso_time_ms() {
+    	local value=$1 ms
+    	[[ $value =~ $iso_time_pattern ]] || return 1
+    	ms=$(timestamp_ms "$value")
+    	[[ $ms =~ ^[0-9]+$ ]] || return 1
+    	printf '%s' "$ms"
+    }
+
+    parse_since_ms() {
+    	local value=$1
+    	if [[ $value =~ ^[0-9]+$ ]]; then
+    		printf '%s' "$((10#$value))"
+    	else
+    		iso_time_ms "$value"
+    	fi
     }
 
     wall_between() {
@@ -100,11 +124,19 @@ pkgs.writeShellApplication {
     folder=
     worktree_list=()
     record_list=()
+    since_ms=0
+    since_set=0
     while [[ $# -gt 0 ]]; do
     	case $1 in
     		--worktree)
     			[[ $# -ge 2 && -n $2 ]] || usage
     			worktree_list+=("''${2%/}")
+    			shift 2
+    			;;
+    		--since)
+    			[[ $# -ge 2 && -n $2 ]] || usage
+    			since_ms=$(parse_since_ms "$2") || usage
+    			since_set=1
     			shift 2
     			;;
     		-*) usage ;;
@@ -124,7 +156,6 @@ pkgs.writeShellApplication {
     mkdir -p "$output_root"
     output_file="$output_root/$slug.jsonl"
     today=$(LC_ALL=C gawk 'BEGIN { print strftime("%Y-%m-%d") }')
-    export LC_ALL=C TZ=UTC
 
     claude_filter='
     	def text_of:
@@ -159,6 +190,10 @@ pkgs.writeShellApplication {
     			fi
     		done
     		[[ $matched -eq 1 ]] || continue
+    		if [[ $since_set -eq 1 ]]; then
+    			first_ms=$(iso_time_ms "$first_ts") || continue
+    			[[ $first_ms -ge $since_ms ]] || continue
+    		fi
     		phase=$(phase_of "$prompt")
     		wall_ms=$(wall_between "$first_ts" "$last_ts")
     		append_record "$phase" "$model" "$input" "$cache_write" "$cache_read" "$output_tokens" 0 "$wall_ms" "$turns" "$denials"
@@ -177,7 +212,8 @@ pkgs.writeShellApplication {
     	([.messages[]? | select(.type == "assistant")] | length) as $turns |
     	([.messages[]? | select(.type == "assistant") | .content[]? | select(.type == "tool" and (.state.status // "") == "error")] | length) as $denials |
     	([.messages[]? | select(.type == "user") | (.text // "")] | .[0] // "" | split("\n")[0] | split("\t") | join(" ")) as $prompt |
-    	[$cwd, $model, $input, $cache_write, $cache_read, $output, $cost, (if $wall < 0 then 0 else $wall end), $turns, $denials, $prompt] | @tsv'
+    	(.info.time.created // "") as $created |
+    	[$cwd, $model, $input, $cache_write, $cache_read, $output, $cost, (if $wall < 0 then 0 else $wall end), $turns, $denials, $prompt, $created] | @tsv'
 
     declare -A seen_session=()
     for worktree in "''${worktree_list[@]}"; do
@@ -189,7 +225,11 @@ pkgs.writeShellApplication {
     		seen_session[$session_id]=1
     		export_data=$(cd "$worktree" && opencode session export "$session_id" 2> /dev/null) || continue
     		line=$(jaq -r "$opencode_filter" <<< "$export_data" 2> /dev/null) || continue
-    		IFS=$'\t' read -r cwd model input cache_write cache_read output_tokens cost wall_ms turns denials prompt <<< "$line"
+    		IFS=$'\t' read -r cwd model input cache_write cache_read output_tokens cost wall_ms turns denials prompt created <<< "$line"
+    		if [[ $since_set -eq 1 ]]; then
+    			[[ $created =~ ^[0-9]+$ ]] || continue
+    			[[ $created -ge $since_ms ]] || continue
+    		fi
     		phase=$(phase_of "$prompt")
     		append_record "$phase" "$model" "$input" "$cache_write" "$cache_read" "$output_tokens" "$cost" "$wall_ms" "$turns" "$denials"
     	done < <(jaq -r '.[]? | [.id, .directory] | @tsv' <<< "$list" 2> /dev/null)
@@ -218,6 +258,7 @@ pkgs.writeShellApplication {
     		}) | .[]')
     	printf '%s\n' "$aggregated" > "$output_file"
     else
+    	printf 'run-metrics: no sessions matched\n' >&2
     	: > "$output_file"
     fi
   '';

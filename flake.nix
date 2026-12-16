@@ -111,13 +111,17 @@
       inherit hosts;
     })
     // {
-      packages.x86_64-linux.run-metrics =
+      packages.x86_64-linux =
         let
           pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
         in
-        import ./user/alex/home/llm/run-metrics {
-          inherit pkgs;
-          opencode = inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.opencode;
+        {
+          run-metrics = import ./user/alex/home/llm/run-metrics {
+            inherit pkgs;
+            opencode = inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.opencode;
+          };
+          agent-commit = import ./user/alex/home/llm/agent-commit { inherit pkgs; };
+          llm-state-status = import ./user/alex/home/llm/llm-state-status { inherit pkgs; };
         };
     };
 }
