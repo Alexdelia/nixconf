@@ -27,8 +27,6 @@
 
     crane.url = "github:ipetkov/crane";
 
-    dev-flow.url = "github:Alexdelia/dev-flow/5d19b69cfba7340963d8c2a208e72a211686a9b1";
-
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -59,6 +57,11 @@
     swhkd = {
       url = "github:waycrate/swhkd";
       inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    dev-flow = {
+      url = "github:Alexdelia/dev-flow";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 
     jerry = {
