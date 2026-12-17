@@ -205,45 +205,47 @@ let
     kwin_open_watch() {
     	local name="$1" activity_id="$2" tty_app="$3" tui_app="$4" file
     	file="$(mktemp --suffix=.js)"
-    	printf '%s\n' \
-    		'const targets = {' >"$file"
-    	printf '\t"%s": { desktop: %s },\n' "$tty_app" ${toString ttyIndex} >>"$file"
-    	printf '\t"%s": { desktop: %s }\n' "$tui_app" ${toString tuiIndex} >>"$file"
-    	printf '%s\n' \
-    		'};' \
-    		'let remaining = 2;' \
-    		'function apply(window) {' \
-    		'	if (!window) {' \
-    		'		return;' \
-    		'	}' \
-    		'	const keys = [ window.resourceClass, window.resourceName ];' \
-    		'	for (const key of keys) {' \
-    		'		if (key && targets[key]) {' \
-    		'			const target = targets[key];' \
-    		'			const desktop = workspace.desktops[target.desktop - 1];' \
-    		'			if (desktop) {' \
-    		'				window.desktops = [ desktop ];' \
-    		'			}' >>"$file"
-    	printf '\t\t\twindow.activities = [ "%s" ];\n' "$activity_id" >>"$file"
-    	printf '%s\n' \
-    		'			delete targets[key];' \
-    		'			remaining -= 1;' \
-    		'			if (remaining === 0) {' \
-    		'				callDBus(' \
-    		'					"org.kde.KWin",' \
-    		'					"/Scripting",' \
-    		'					"org.kde.kwin.Scripting",' \
-    		'					"unloadScript",' >>"$file"
-    	printf '\t\t\t\t\t"%s"\n' "$name" >>"$file"
-    	printf '%s\n' \
-    		'				);' \
-    		'			}' \
-    		'			break;' \
-    		'		}' \
-    		'	}' \
-    		'}' \
-    		'workspace.windowAdded.connect(apply);' \
-    		'workspace.windowList().forEach(apply);' >>"$file"
+    	{
+    		printf '%s\n' \
+    			'const targets = {'
+    		printf '\t"%s": { desktop: %s },\n' "$tty_app" ${toString ttyIndex}
+    		printf '\t"%s": { desktop: %s }\n' "$tui_app" ${toString tuiIndex}
+    		printf '%s\n' \
+    			'};' \
+    			'let remaining = 2;' \
+    			'function apply(window) {' \
+    			'	if (!window) {' \
+    			'		return;' \
+    			'	}' \
+    			'	const keys = [ window.resourceClass, window.resourceName ];' \
+    			'	for (const key of keys) {' \
+    			'		if (key && targets[key]) {' \
+    			'			const target = targets[key];' \
+    			'			const desktop = workspace.desktops[target.desktop - 1];' \
+    			'			if (desktop) {' \
+    			'				window.desktops = [ desktop ];' \
+    			'			}'
+    		printf '\t\t\twindow.activities = [ "%s" ];\n' "$activity_id"
+    		printf '%s\n' \
+    			'			delete targets[key];' \
+    			'			remaining -= 1;' \
+    			'			if (remaining === 0) {' \
+    			'				callDBus(' \
+    			'					"org.kde.KWin",' \
+    			'					"/Scripting",' \
+    			'					"org.kde.kwin.Scripting",' \
+    			'					"unloadScript",'
+    		printf '\t\t\t\t\t"%s"\n' "$name"
+    		printf '%s\n' \
+    			'				);' \
+    			'			}' \
+    			'			break;' \
+    			'		}' \
+    			'	}' \
+    			'}' \
+    			'workspace.windowAdded.connect(apply);' \
+    			'workspace.windowList().forEach(apply);'
+    	} >"$file"
     	${qdbus} org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$name" >/dev/null 2>&1 || true
     	${qdbus} org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$file" "$name" >/dev/null
     	${qdbus} org.kde.KWin /Scripting org.kde.kwin.Scripting.start >/dev/null
