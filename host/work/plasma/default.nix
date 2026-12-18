@@ -12,7 +12,7 @@
     # ./record.nix
     # ./touchpad.nix
     ./window-manager.nix
-    ./workspace.nix
+    ./workspace
     # ./panel.nix
     ./screenlocker.nix
     ./singleton.nix

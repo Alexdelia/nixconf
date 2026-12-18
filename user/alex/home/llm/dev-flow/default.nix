@@ -1,67 +1,29 @@
 {
   config,
-  lib,
-  pkgs,
   inputs,
+  lib,
   ...
 }:
 let
   home = config.home.homeDirectory;
-  cfg = config.devFlow;
-  devFlowPackage = inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default;
-
-  linkSource =
-    source: if lib.isDerivation source then source else config.lib.file.mkOutOfStoreSymlink source;
-
-  json = {
-    version = 1;
-    root = lib.mapAttrsToList (_: root: {
-      inherit (root) path state_root;
-    }) cfg.root;
-    repo = lib.mapAttrs (_: repo: {
-      inherit (repo)
-        layout
-        default_branch
-        seed
-        prune
-        hook
-        hook_route
-        ;
-      link = lib.mapAttrs (_: toString) repo.link;
-    }) cfg.repo;
-  };
-
-  dataFile = lib.concatMapAttrs (
-    name: repo:
-    lib.mapAttrs' (
-      relative: source:
-      lib.nameValuePair "dev-flow/worktree-link/${name}/${relative}" {
-        source = linkSource source;
-      }
-    ) repo.link
-  ) cfg.repo;
 in
 {
+  imports = [ inputs.dev-flow.homeModules.default ];
+
   config = lib.mkMerge [
     {
-      xdg.configFile."dev-flow/repo-list.json".text = builtins.toJSON json;
-
-      xdg.dataFile = dataFile;
-
-      dp.devFlow = "${devFlowPackage}/bin/dev-flow";
-
-      home.packages = [ devFlowPackage ];
+      dp.devFlow = "${config.devFlow.package}/bin/dev-flow";
     }
 
-    # p roots and repos of the NixOS hosts; the work machine's list comes from cureety-home
     (lib.mkIf (!config.targets.genericLinux.enable) {
+      devFlow.root.dev.path = "${home}/dev";
+    })
+
+    {
       devFlow = {
-        root = {
-          p = {
-            path = "${home}/p";
-            state_root = "${home}/p/llm-state";
-          };
-          dev.path = "${home}/dev";
+        root.p = {
+          path = "${home}/p";
+          state_root = "${home}/p/llm-state";
         };
 
         repo = {
@@ -75,6 +37,6 @@ in
           dev-flow.link."AGENTS.md" = "${home}/p/dev-flow/main/AGENTS.md";
         };
       };
-    })
+    }
   ];
 }

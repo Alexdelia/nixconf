@@ -4,6 +4,5 @@
     ./dm.nix
     ./terminal.nix
     ./host-option
-    ./dev-flow
   ];
 }

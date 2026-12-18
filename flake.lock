@@ -103,6 +103,9 @@
       "inputs": {
         "crane": "crane_2",
         "git-hooks": "git-hooks",
+        "home-manager": [
+          "home-manager"
+        ],
         "nixpkgs": [
           "nixpkgs-unstable"
         ],
@@ -110,11 +113,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1797505280,
-        "narHash": "sha256-HpdymETda7qORbfyH2j9ucoJEf+5V48ZbkBUPdygv1Y=",
+        "lastModified": 1797617628,
+        "narHash": "sha256-pcw4ZZ/1SHwUTxljdHPZOVk2FkE86aVwYuVWOZQn41U=",
         "owner": "Alexdelia",
         "repo": "dev-flow",
-        "rev": "daca3bbaaa1ecf363aa4c9728c9d70ec0f5e3f4e",
+        "rev": "4f0ed4622e16c07f0cc23afeaeef7f22297685dd",
         "type": "github"
       },
       "original": {
