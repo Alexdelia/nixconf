@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   pkgs,
   ...
@@ -11,7 +10,7 @@ let
   llmGuide = "${home}/p/llm-guide";
   configDir = "${home}/.claude";
   cfg = config.programs.claude-code;
-  devFlowPackage = inputs.dev-flow.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  devFlowPackage = config.devFlow.package;
   hooks = import ./dev-flow/claude.nix { inherit pkgs devFlowPackage; };
   statusLine = import ./status-line { inherit lib pkgs; };
   settings = {

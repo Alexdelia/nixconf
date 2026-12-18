@@ -62,6 +62,7 @@
     dev-flow = {
       url = "github:Alexdelia/dev-flow";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
+      inputs.home-manager.follows = "home-manager";
     };
 
     jerry = {
