@@ -24,6 +24,7 @@ in
         root.p = {
           path = "${home}/p";
           state_root = "${home}/p/llm-state";
+          default = true;
         };
 
         repo = {
