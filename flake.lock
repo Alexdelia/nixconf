@@ -113,11 +113,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1797617628,
-        "narHash": "sha256-pcw4ZZ/1SHwUTxljdHPZOVk2FkE86aVwYuVWOZQn41U=",
+        "lastModified": 1797853407,
+        "narHash": "sha256-T5sACHSGppW+Yvvh2tbQcCqt5Av17ogVWjozS3Hr80M=",
         "owner": "Alexdelia",
         "repo": "dev-flow",
-        "rev": "4f0ed4622e16c07f0cc23afeaeef7f22297685dd",
+        "rev": "f712798907eedb8d0e1942e8023c0be0c0ce1f4d",
         "type": "github"
       },
       "original": {
