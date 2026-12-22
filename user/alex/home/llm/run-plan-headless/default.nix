@@ -1,6 +1,6 @@
 {
   pkgs,
-  agentCommit,
+  devFlow,
   opencode,
 }:
 let
@@ -19,7 +19,7 @@ pkgs.writeShellApplication {
       uutils-coreutils-noprefix
     ]
     ++ [
-      agentCommit
+      devFlow
       runMetrics
     ];
   excludeShellChecks = [ "SC2016" ];

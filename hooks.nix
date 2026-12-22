@@ -163,12 +163,9 @@ let
       };
     };
 
-    agent-commit = import ./user/alex/home/llm/agent-commit/check.nix {
-      pkgs = inputs.nixpkgs.legacyPackages.${system};
-    };
-
     run-plan-headless = import ./user/alex/home/llm/run-plan-headless/check.nix {
       pkgs = inputs.nixpkgs.legacyPackages.${system};
+      devFlow = inputs.dev-flow.packages.${system}.default;
     };
 
     run-metrics = import ./user/alex/home/llm/run-metrics/check.nix {

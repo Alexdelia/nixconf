@@ -124,7 +124,6 @@
             inherit pkgs;
             opencode = inputs.nixpkgs-unstable.legacyPackages.x86_64-linux.opencode;
           };
-          agent-commit = import ./user/alex/home/llm/agent-commit { inherit pkgs; };
         };
     };
 }
