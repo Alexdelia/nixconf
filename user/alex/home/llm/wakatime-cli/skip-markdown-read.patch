@@ -1,0 +1,104 @@
+diff --git a/pkg/ai/claude.go b/pkg/ai/claude.go
+index 88c20a7..c831c6a 100644
+--- a/pkg/ai/claude.go
++++ b/pkg/ai/claude.go
+@@ -771,14 +771,22 @@ func claudeApplySubscriptionPlan(heartbeats Heartbeats, subscriptionPlan string)
+ 	return heartbeats
+ }
+ 
+-func (Claude) shouldAdvanceTokensForNoopToolResult(result *toolUseResultValue) bool {
++func (g Claude) shouldAdvanceTokensForNoopToolResult(result *toolUseResultValue) bool {
+ 	if result == nil || result.String != nil {
+ 		return false
+ 	}
+ 
++	if result.Object != nil && g.isMarkdownRead(*result.Object) {
++		return false
++	}
++
+ 	return true
+ }
+ 
++func (g Claude) isMarkdownRead(result toolUseResult) bool {
++	return strings.EqualFold(filepath.Ext(g.getFilePath(result)), ".md") && !g.isWrite(result)
++}
++
+ func (g Claude) claudeTokenCounts(
+ 	line claudeLogLine,
+ 	previous heartbeat.AITokens,
+@@ -999,7 +1007,7 @@ func (g Claude) claudeFileHeartbeat(
+ 		return nil
+ 	}
+ 
+-	if isClaudeTaskOutputFilePath(filePath) {
++	if isClaudeTaskOutputFilePath(filePath) || g.isMarkdownRead(*logLine.ToolUseResult.Object) {
+ 		return nil
+ 	}
+ 
+diff --git a/pkg/ai/claude_markdown_read_test.go b/pkg/ai/claude_markdown_read_test.go
+new file mode 100644
+index 0000000..8dbb083
+--- /dev/null
++++ b/pkg/ai/claude_markdown_read_test.go
+@@ -0,0 +1,61 @@
++package ai_test
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/wakatime/wakatime-cli/pkg/ai"
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++)
++
++func TestClaudeParse_SkipsMarkdownReadAndKeepsItsTokens(t *testing.T) {
++	home := t.TempDir()
++	t.Setenv("HOME", home)
++	t.Setenv("USERPROFILE", home)
++	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
++
++	transcriptDir := filepath.Join(home, ".claude", "projects", "sample-project")
++	require.NoError(t, os.MkdirAll(transcriptDir, 0o755))
++
++	transcript := strings.Join([]string{
++		`{"timestamp":"2026-05-02T12:00:00Z","sessionId":"claude-session","cwd":"/workspace",` +
++			`"toolUseResult":{"type":"text","file":{"filePath":"/workspace/README.md",` +
++			`"content":"# readme\n","numLines":1,"startLine":1,"totalLines":1}},` +
++			`"message":{"usage":{"input_tokens":7,"output_tokens":3}}}`,
++		`{"timestamp":"2026-05-02T12:01:00Z","sessionId":"claude-session",` +
++			`"toolUseResult":{"type":"text","file":{"filePath":"/workspace/main.go",` +
++			`"content":"package main\n","numLines":1,"startLine":1,"totalLines":1}},` +
++			`"message":{"usage":{"input_tokens":1,"output_tokens":1}}}`,
++		`{"timestamp":"2026-05-02T12:02:00Z","sessionId":"claude-session",` +
++			`"toolUseResult":{"filePath":"/workspace/NOTES.md","oldString":"a\n",` +
++			`"newString":"a\nb\n","originalFile":"a\n","replaceAll":false},` +
++			`"message":{"usage":{"input_tokens":2,"output_tokens":2}}}`,
++	}, "\n") + "\n"
++	require.NoError(t, os.WriteFile(filepath.Join(transcriptDir, "session.jsonl"), []byte(transcript), 0o644))
++
++	parser := ai.Claude{After: time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)}
++
++	got, err := parser.Parse(context.Background())
++	require.NoError(t, err)
++	require.Len(t, got, 2)
++
++	assert.Equal(t, "/workspace/main.go", got[0].Entity)
++	assert.Equal(t, heartbeat.FileType, got[0].EntityType)
++	require.NotNil(t, got[0].IsWrite)
++	assert.False(t, *got[0].IsWrite)
++	assert.Equal(t, int64(8), got[0].AIInputTokens)
++	assert.Equal(t, int64(4), got[0].AIOutputTokens)
++
++	assert.Equal(t, "/workspace/NOTES.md", got[1].Entity)
++	assert.Equal(t, heartbeat.FileType, got[1].EntityType)
++	require.NotNil(t, got[1].IsWrite)
++	assert.True(t, *got[1].IsWrite)
++	assert.Equal(t, int64(2), got[1].AIInputTokens)
++	assert.Equal(t, int64(2), got[1].AIOutputTokens)
++}

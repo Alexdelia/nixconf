@@ -15,6 +15,7 @@ in
     ./claude.nix
     ./opencode.nix
     ./dev-flow
+    ./wakatime-cli
   ];
 
   home.packages = [
