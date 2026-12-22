@@ -5,6 +5,7 @@ pkgs.wakatime-cli.overrideAttrs (previousAttrs: {
     ./lock-file-language.patch
     ./skip-git-internal.patch
     ./manifest-language.patch
+    ./skip-unknown-language-read.patch
   ];
 
   ldflags = [
