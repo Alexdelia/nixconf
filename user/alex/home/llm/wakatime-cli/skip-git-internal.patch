@@ -10,22 +10,51 @@ index f768017..9989991 100644
  			heartbeats = replaceAppHeartbeats(heartbeats)
  
  			exclusions := newEntityExclusions(config)
-diff --git a/pkg/ai/git_internal.go b/pkg/ai/git_internal.go
+diff --git a/pkg/ai/git_directory.go b/pkg/ai/git_directory.go
 new file mode 100644
-index 0000000..aecfe43
+index 0000000..02854b0
 --- /dev/null
-+++ b/pkg/ai/git_internal.go
-@@ -0,0 +1,102 @@
++++ b/pkg/ai/git_directory.go
+@@ -0,0 +1,26 @@
 +package ai
 +
 +import (
 +	"os"
 +	"path/filepath"
-+
-+	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
 +)
 +
 +const gitDirectoryName = ".git"
++
++func isGitDirectory(directory string) bool {
++	return isRegularFile(filepath.Join(directory, "HEAD")) &&
++		isDirectory(filepath.Join(directory, "objects")) &&
++		isDirectory(filepath.Join(directory, "refs"))
++}
++
++func isRegularFile(path string) bool {
++	info, err := os.Stat(path)
++
++	return err == nil && info.Mode().IsRegular()
++}
++
++func isDirectory(path string) bool {
++	info, err := os.Stat(path)
++
++	return err == nil && info.IsDir()
++}
+diff --git a/pkg/ai/git_internal.go b/pkg/ai/git_internal.go
+new file mode 100644
+index 0000000..dc08388
+--- /dev/null
++++ b/pkg/ai/git_internal.go
+@@ -0,0 +1,85 @@
++package ai
++
++import (
++	"path/filepath"
++
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++)
 +
 +type gitDirectoryCache map[string]bool
 +
@@ -81,7 +110,7 @@ index 0000000..aecfe43
 +	directory := filepath.Dir(path)
 +
 +	for {
-+		if filepath.Base(directory) == gitDirectoryName || cache.isGitDirectory(directory) {
++		if filepath.Base(directory) == gitDirectoryName || cache.knowsGitDirectory(directory) {
 +			return true
 +		}
 +
@@ -94,29 +123,15 @@ index 0000000..aecfe43
 +	}
 +}
 +
-+func (cache gitDirectoryCache) isGitDirectory(directory string) bool {
++func (cache gitDirectoryCache) knowsGitDirectory(directory string) bool {
 +	if known, ok := cache[directory]; ok {
 +		return known
 +	}
 +
-+	result := isRegularFile(filepath.Join(directory, "HEAD")) &&
-+		isDirectory(filepath.Join(directory, "objects")) &&
-+		isDirectory(filepath.Join(directory, "refs"))
++	result := isGitDirectory(directory)
 +	cache[directory] = result
 +
 +	return result
-+}
-+
-+func isRegularFile(path string) bool {
-+	info, err := os.Stat(path)
-+
-+	return err == nil && info.Mode().IsRegular()
-+}
-+
-+func isDirectory(path string) bool {
-+	info, err := os.Stat(path)
-+
-+	return err == nil && info.IsDir()
 +}
 diff --git a/pkg/ai/git_internal_internal_test.go b/pkg/ai/git_internal_internal_test.go
 new file mode 100644

@@ -10,16 +10,30 @@ index 9989991..64f672f 100644
  
  			exclusions := newEntityExclusions(config)
  
+diff --git a/pkg/ai/git_directory.go b/pkg/ai/git_directory.go
+index 02854b0..0bf0a54 100644
+--- a/pkg/ai/git_directory.go
++++ b/pkg/ai/git_directory.go
+@@ -13,6 +13,10 @@ func isGitDirectory(directory string) bool {
+ 		isDirectory(filepath.Join(directory, "refs"))
+ }
+ 
++func holdsGitEntry(directory string) bool {
++	return pathExists(filepath.Join(directory, gitDirectoryName))
++}
++
+ func isRegularFile(path string) bool {
+ 	info, err := os.Stat(path)
+ 
 diff --git a/pkg/ai/manifest_language.go b/pkg/ai/manifest_language.go
 new file mode 100644
-index 0000000..4914d21
+index 0000000..0559889
 --- /dev/null
 +++ b/pkg/ai/manifest_language.go
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,86 @@
 +package ai
 +
 +import (
-+	"os"
 +	"path/filepath"
 +
 +	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
@@ -81,7 +95,7 @@ index 0000000..4914d21
 +	for {
 +		directories = append(directories, directory)
 +
-+		if pathExists(filepath.Join(directory, gitDirectoryName)) {
++		if holdsGitEntry(directory) {
 +			return directories
 +		}
 +
@@ -102,12 +116,6 @@ index 0000000..4914d21
 +	}
 +
 +	return heartbeat.LanguageUnknown, false
-+}
-+
-+func pathExists(path string) bool {
-+	_, err := os.Stat(path)
-+
-+	return err == nil
 +}
 diff --git a/pkg/ai/manifest_language_internal_test.go b/pkg/ai/manifest_language_internal_test.go
 new file mode 100644
@@ -257,4 +265,19 @@ index 0000000..e0a0b44
 +
 +	require.NotNil(t, got.Language)
 +	assert.Equal(t, "Python", *got.Language)
++}
+diff --git a/pkg/ai/path_exists.go b/pkg/ai/path_exists.go
+new file mode 100644
+index 0000000..c5bb786
+--- /dev/null
++++ b/pkg/ai/path_exists.go
+@@ -0,0 +1,9 @@
++package ai
++
++import "os"
++
++func pathExists(path string) bool {
++	_, err := os.Stat(path)
++
++	return err == nil
 +}

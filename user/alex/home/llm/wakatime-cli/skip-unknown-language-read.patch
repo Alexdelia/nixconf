@@ -1,29 +1,19 @@
 diff --git a/pkg/ai/claude.go b/pkg/ai/claude.go
-index c831c6a..cd8b693 100644
+index c831c6a..5bbc1c7 100644
 --- a/pkg/ai/claude.go
 +++ b/pkg/ai/claude.go
-@@ -711,6 +711,11 @@ func (g Claude) parseTranscriptWithPrefix(
+@@ -711,6 +711,10 @@ func (g Claude) parseTranscriptWithPrefix(
  			continue
  		}
  
-+		skippedRead := g.isSkippedRead(ctx, logLine.ToolUseResult)
-+		if skippedRead {
++		if g.isSkippedRead(ctx, logLine.ToolUseResult) {
 +			logLine.ToolUseResult = nil
 +		}
 +
  		parsed := g.claudeHeartbeats(
  			logLine,
  			sessionEntity,
-@@ -724,7 +729,7 @@ func (g Claude) parseTranscriptWithPrefix(
- 			tokens,
- 		)
- 		if len(parsed) == 0 {
--			if g.shouldAdvanceTokensForNoopToolResult(logLine.ToolUseResult) {
-+			if !skippedRead && g.shouldAdvanceTokensForNoopToolResult(logLine.ToolUseResult) {
- 				tokens = g.advanceTokens(tokens)
- 			}
- 
-@@ -771,22 +776,14 @@ func claudeApplySubscriptionPlan(heartbeats Heartbeats, subscriptionPlan string)
+@@ -771,22 +775,14 @@ func claudeApplySubscriptionPlan(heartbeats Heartbeats, subscriptionPlan string)
  	return heartbeats
  }
  
@@ -47,7 +37,7 @@ index c831c6a..cd8b693 100644
  func (g Claude) claudeTokenCounts(
  	line claudeLogLine,
  	previous heartbeat.AITokens,
-@@ -1007,7 +1004,7 @@ func (g Claude) claudeFileHeartbeat(
+@@ -1007,7 +1003,7 @@ func (g Claude) claudeFileHeartbeat(
  		return nil
  	}
  
@@ -92,10 +82,10 @@ index 0000000..611cab2
 +}
 diff --git a/pkg/ai/claude_skipped_read_test.go b/pkg/ai/claude_skipped_read_test.go
 new file mode 100644
-index 0000000..0e1c985
+index 0000000..ff64376
 --- /dev/null
 +++ b/pkg/ai/claude_skipped_read_test.go
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,84 @@
 +package ai_test
 +
 +import (
@@ -109,6 +99,8 @@ index 0000000..0e1c985
 +	"github.com/stretchr/testify/assert"
 +	"github.com/stretchr/testify/require"
 +	"github.com/wakatime/wakatime-cli/pkg/ai"
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++	"github.com/wakatime/wakatime-cli/pkg/language"
 +)
 +
 +func claudeReadLine(timestamp string, path string, inputTokens string) string {
@@ -159,6 +151,10 @@ index 0000000..0e1c985
 +	require.Len(t, got, 1)
 +	assert.Equal(t, "/workspace/Cargo.lock", got[0].Entity)
 +	assert.Equal(t, int64(3), got[0].AIInputTokens)
++
++	detected, err := language.Detect(t.Context(), got[0].Entity, false)
++	require.NoError(t, err)
++	assert.Equal(t, heartbeat.LanguageRust, detected)
 +}
 +
 +func TestClaudeParse_KeepsUnknownLanguageWrite(t *testing.T) {
