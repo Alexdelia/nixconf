@@ -14,7 +14,7 @@
   "Bash(nix fmt:*)"
   "Bash(nix log:*)"
   "Bash(nix run:*)"
-  "Bash(agent-commit:*)"
+  "Bash(dev-flow commit:*)"
   "Bash(dev-flow view:*)"
   "Bash(run-metrics:*)"
   "Bash(fd:*)"
