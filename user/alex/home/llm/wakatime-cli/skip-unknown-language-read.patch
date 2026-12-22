@@ -1,0 +1,172 @@
+diff --git a/pkg/ai/claude.go b/pkg/ai/claude.go
+index c831c6a..5bbc1c7 100644
+--- a/pkg/ai/claude.go
++++ b/pkg/ai/claude.go
+@@ -711,6 +711,10 @@ func (g Claude) parseTranscriptWithPrefix(
+ 			continue
+ 		}
+ 
++		if g.isSkippedRead(ctx, logLine.ToolUseResult) {
++			logLine.ToolUseResult = nil
++		}
++
+ 		parsed := g.claudeHeartbeats(
+ 			logLine,
+ 			sessionEntity,
+@@ -771,22 +775,14 @@ func claudeApplySubscriptionPlan(heartbeats Heartbeats, subscriptionPlan string)
+ 	return heartbeats
+ }
+ 
+-func (g Claude) shouldAdvanceTokensForNoopToolResult(result *toolUseResultValue) bool {
++func (Claude) shouldAdvanceTokensForNoopToolResult(result *toolUseResultValue) bool {
+ 	if result == nil || result.String != nil {
+ 		return false
+ 	}
+ 
+-	if result.Object != nil && g.isMarkdownRead(*result.Object) {
+-		return false
+-	}
+-
+ 	return true
+ }
+ 
+-func (g Claude) isMarkdownRead(result toolUseResult) bool {
+-	return strings.EqualFold(filepath.Ext(g.getFilePath(result)), ".md") && !g.isWrite(result)
+-}
+-
+ func (g Claude) claudeTokenCounts(
+ 	line claudeLogLine,
+ 	previous heartbeat.AITokens,
+@@ -1007,7 +1003,7 @@ func (g Claude) claudeFileHeartbeat(
+ 		return nil
+ 	}
+ 
+-	if isClaudeTaskOutputFilePath(filePath) || g.isMarkdownRead(*logLine.ToolUseResult.Object) {
++	if isClaudeTaskOutputFilePath(filePath) {
+ 		return nil
+ 	}
+ 
+diff --git a/pkg/ai/claude_skipped_read.go b/pkg/ai/claude_skipped_read.go
+new file mode 100644
+index 0000000..611cab2
+--- /dev/null
++++ b/pkg/ai/claude_skipped_read.go
+@@ -0,0 +1,28 @@
++package ai
++
++import (
++	"context"
++	"path/filepath"
++	"strings"
++
++	"github.com/wakatime/wakatime-cli/pkg/language"
++)
++
++func (g Claude) isSkippedRead(ctx context.Context, result *toolUseResultValue) bool {
++	if result == nil || result.Object == nil {
++		return false
++	}
++
++	path := g.getFilePath(*result.Object)
++	if path == "" || g.isWrite(*result.Object) {
++		return false
++	}
++
++	if strings.EqualFold(filepath.Ext(path), ".md") {
++		return true
++	}
++
++	_, err := language.Detect(ctx, path, false)
++
++	return err != nil
++}
+diff --git a/pkg/ai/claude_skipped_read_test.go b/pkg/ai/claude_skipped_read_test.go
+new file mode 100644
+index 0000000..ff64376
+--- /dev/null
++++ b/pkg/ai/claude_skipped_read_test.go
+@@ -0,0 +1,84 @@
++package ai_test
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/wakatime/wakatime-cli/pkg/ai"
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++	"github.com/wakatime/wakatime-cli/pkg/language"
++)
++
++func claudeReadLine(timestamp string, path string, inputTokens string) string {
++	return `{"timestamp":"` + timestamp + `","sessionId":"claude-session","cwd":"/workspace",` +
++		`"toolUseResult":{"type":"text","file":{"filePath":"` + path + `",` +
++		`"content":"line\n","numLines":1,"startLine":1,"totalLines":1}},` +
++		`"message":{"usage":{"input_tokens":` + inputTokens + `,"output_tokens":1}}}`
++}
++
++func parseClaudeTranscript(t *testing.T, lines ...string) ai.Heartbeats {
++	t.Helper()
++
++	home := t.TempDir()
++	t.Setenv("HOME", home)
++	t.Setenv("USERPROFILE", home)
++	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
++
++	transcriptDir := filepath.Join(home, ".claude", "projects", "sample-project")
++	require.NoError(t, os.MkdirAll(transcriptDir, 0o755))
++	require.NoError(t, os.WriteFile(
++		filepath.Join(transcriptDir, "session.jsonl"),
++		[]byte(strings.Join(lines, "\n")+"\n"),
++		0o644,
++	))
++
++	got, err := ai.Claude{After: time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)}.Parse(context.Background())
++	require.NoError(t, err)
++
++	return got
++}
++
++func TestClaudeParse_SkipsUnknownLanguageReadAndKeepsItsTokens(t *testing.T) {
++	got := parseClaudeTranscript(t,
++		claudeReadLine("2026-05-02T12:00:00Z", "/workspace/ci/step.log", "7"),
++		claudeReadLine("2026-05-02T12:01:00Z", "/workspace/main.go", "1"),
++	)
++
++	require.Len(t, got, 1)
++	assert.Equal(t, "/workspace/main.go", got[0].Entity)
++	assert.Equal(t, int64(8), got[0].AIInputTokens)
++}
++
++func TestClaudeParse_KeepsLockFileRead(t *testing.T) {
++	got := parseClaudeTranscript(t,
++		claudeReadLine("2026-05-02T12:00:00Z", "/workspace/Cargo.lock", "3"),
++	)
++
++	require.Len(t, got, 1)
++	assert.Equal(t, "/workspace/Cargo.lock", got[0].Entity)
++	assert.Equal(t, int64(3), got[0].AIInputTokens)
++
++	detected, err := language.Detect(t.Context(), got[0].Entity, false)
++	require.NoError(t, err)
++	assert.Equal(t, heartbeat.LanguageRust, detected)
++}
++
++func TestClaudeParse_KeepsUnknownLanguageWrite(t *testing.T) {
++	got := parseClaudeTranscript(t,
++		`{"timestamp":"2026-05-02T12:00:00Z","sessionId":"claude-session","cwd":"/workspace",`+
++			`"toolUseResult":{"filePath":"/workspace/ci/step.log","oldString":"a\n",`+
++			`"newString":"a\nb\n","originalFile":"a\n","replaceAll":false},`+
++			`"message":{"usage":{"input_tokens":2,"output_tokens":2}}}`,
++	)
++
++	require.Len(t, got, 1)
++	assert.Equal(t, "/workspace/ci/step.log", got[0].Entity)
++	require.NotNil(t, got[0].IsWrite)
++	assert.True(t, *got[0].IsWrite)
++}

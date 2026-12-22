@@ -1,0 +1,283 @@
+diff --git a/pkg/ai/ai.go b/pkg/ai/ai.go
+index 9989991..64f672f 100644
+--- a/pkg/ai/ai.go
++++ b/pkg/ai/ai.go
+@@ -241,6 +241,7 @@ func WithAISync(config Config) heartbeat.HandleOption {
+ 
+ 			heartbeats = withoutGitInternalHeartbeats(heartbeats)
+ 			heartbeats = replaceAppHeartbeats(heartbeats)
++			heartbeats = withManifestLanguage(heartbeats)
+ 
+ 			exclusions := newEntityExclusions(config)
+ 
+diff --git a/pkg/ai/git_directory.go b/pkg/ai/git_directory.go
+index 02854b0..0bf0a54 100644
+--- a/pkg/ai/git_directory.go
++++ b/pkg/ai/git_directory.go
+@@ -13,6 +13,10 @@ func isGitDirectory(directory string) bool {
+ 		isDirectory(filepath.Join(directory, "refs"))
+ }
+ 
++func holdsGitEntry(directory string) bool {
++	return pathExists(filepath.Join(directory, gitDirectoryName))
++}
++
+ func isRegularFile(path string) bool {
+ 	info, err := os.Stat(path)
+ 
+diff --git a/pkg/ai/manifest_language.go b/pkg/ai/manifest_language.go
+new file mode 100644
+index 0000000..0559889
+--- /dev/null
++++ b/pkg/ai/manifest_language.go
+@@ -0,0 +1,86 @@
++package ai
++
++import (
++	"path/filepath"
++
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++)
++
++type manifest struct {
++	file     string
++	language heartbeat.Language
++}
++
++var manifestOrder = []manifest{
++	{file: "Cargo.toml", language: heartbeat.LanguageRust},
++	{file: "go.mod", language: heartbeat.LanguageGo},
++	{file: "pubspec.yaml", language: heartbeat.LanguageDart},
++	{file: "pyproject.toml", language: heartbeat.LanguagePython},
++	{file: "tsconfig.json", language: heartbeat.LanguageTypeScript},
++	{file: "package.json", language: heartbeat.LanguageJavaScript},
++	{file: "Package.swift", language: heartbeat.LanguageSwift},
++	{file: "Gemfile", language: heartbeat.LanguageRuby},
++	{file: "mix.exs", language: heartbeat.LanguageElixir},
++	{file: "composer.json", language: heartbeat.LanguagePHP},
++	{file: "flake.nix", language: heartbeat.LanguageNix},
++}
++
++func withManifestLanguage(heartbeats []heartbeat.Heartbeat) []heartbeat.Heartbeat {
++	languageByFolder := make(map[string]*string)
++
++	for i, h := range heartbeats {
++		if h.EntityType != heartbeat.AppType || h.ProjectPathOverride == "" || h.Language != nil {
++			continue
++		}
++
++		language, ok := languageByFolder[h.ProjectPathOverride]
++		if !ok {
++			language = folderManifestLanguage(h.ProjectPathOverride)
++			languageByFolder[h.ProjectPathOverride] = language
++		}
++
++		heartbeats[i].Language = language
++	}
++
++	return heartbeats
++}
++
++func folderManifestLanguage(folder string) *string {
++	for _, directory := range manifestSearchDirectories(folder) {
++		if language, ok := directoryManifestLanguage(directory); ok {
++			return heartbeat.PointerTo(language.String())
++		}
++	}
++
++	return nil
++}
++
++func manifestSearchDirectories(folder string) []string {
++	directories := []string{}
++	directory := folder
++
++	for {
++		directories = append(directories, directory)
++
++		if holdsGitEntry(directory) {
++			return directories
++		}
++
++		parent := filepath.Dir(directory)
++		if parent == directory {
++			return directories[:1]
++		}
++
++		directory = parent
++	}
++}
++
++func directoryManifestLanguage(directory string) (heartbeat.Language, bool) {
++	for _, candidate := range manifestOrder {
++		if pathExists(filepath.Join(directory, candidate.file)) {
++			return candidate.language, true
++		}
++	}
++
++	return heartbeat.LanguageUnknown, false
++}
+diff --git a/pkg/ai/manifest_language_internal_test.go b/pkg/ai/manifest_language_internal_test.go
+new file mode 100644
+index 0000000..e0a0b44
+--- /dev/null
++++ b/pkg/ai/manifest_language_internal_test.go
+@@ -0,0 +1,143 @@
++package ai
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++)
++
++func makeFiles(t *testing.T, root string, paths ...string) {
++	t.Helper()
++
++	for _, path := range paths {
++		full := filepath.Join(root, path)
++		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
++		require.NoError(t, os.WriteFile(full, nil, 0o644))
++	}
++}
++
++func appHeartbeatIn(folder string) heartbeat.Heartbeat {
++	return heartbeat.Heartbeat{
++		AISession:           "session",
++		Entity:              "Claude session",
++		EntityType:          heartbeat.AppType,
++		Category:            heartbeat.AICodingCategory.String(),
++		ProjectPathOverride: folder,
++	}
++}
++
++func languageOfApp(folder string) *string {
++	return withManifestLanguage([]heartbeat.Heartbeat{appHeartbeatIn(folder)})[0].Language
++}
++
++func TestWithManifestLanguage_ManifestAtFolder(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "repo/.git", "repo/Cargo.toml")
++
++	language := languageOfApp(filepath.Join(root, "repo"))
++
++	require.NotNil(t, language)
++	assert.Equal(t, "Rust", *language)
++}
++
++func TestWithManifestLanguage_ManifestAtParentBelowRepoRoot(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "repo/.git", "repo/flake.nix", "repo/front/pubspec.yaml", "repo/front/lib/main.dart")
++
++	language := languageOfApp(filepath.Join(root, "repo", "front", "lib"))
++
++	require.NotNil(t, language)
++	assert.Equal(t, "Dart", *language)
++}
++
++func TestWithManifestLanguage_NoManifestPastRepoRoot(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "Cargo.toml", "repo/.git", "repo/src/main.c")
++
++	assert.Nil(t, languageOfApp(filepath.Join(root, "repo")))
++}
++
++func TestWithManifestLanguage_OutsideRepoOnlyFolderChecked(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "Cargo.toml", "folder/notes.txt")
++
++	assert.Nil(t, languageOfApp(filepath.Join(root, "folder")))
++}
++
++func TestWithManifestLanguage_OrderWinsInOneDirectory(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "rust/.git", "rust/flake.nix", "rust/Cargo.toml", "web/.git", "web/package.json", "web/tsconfig.json")
++
++	rust := languageOfApp(filepath.Join(root, "rust"))
++	web := languageOfApp(filepath.Join(root, "web"))
++
++	require.NotNil(t, rust)
++	assert.Equal(t, "Rust", *rust)
++	require.NotNil(t, web)
++	assert.Equal(t, "TypeScript", *web)
++}
++
++func TestWithManifestLanguage_FlakeAloneGivesNix(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "config/.git", "config/flake.nix")
++
++	language := languageOfApp(filepath.Join(root, "config"))
++
++	require.NotNil(t, language)
++	assert.Equal(t, "Nix", *language)
++}
++
++func TestWithManifestLanguage_NoManifestGivesNoLanguage(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "repo/.git", "repo/README.md")
++
++	assert.Nil(t, languageOfApp(filepath.Join(root, "repo")))
++	assert.Nil(t, languageOfApp(""))
++}
++
++func TestWithManifestLanguage_KeepsCategoryAndEntity(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "repo/.git", "repo/go.mod")
++
++	got := withManifestLanguage([]heartbeat.Heartbeat{appHeartbeatIn(filepath.Join(root, "repo"))})[0]
++
++	assert.Equal(t, heartbeat.AICodingCategory.String(), got.Category)
++	assert.Equal(t, "Claude session", got.Entity)
++	assert.Equal(t, heartbeat.AppType, got.EntityType)
++}
++
++func TestWithManifestLanguage_SessionWithFileHeartbeatUntouched(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "repo/.git", "repo/Cargo.toml", "repo/notes.txt")
++	folder := filepath.Join(root, "repo")
++
++	app := appHeartbeatIn(folder)
++	app.Time = 10
++	got := withManifestLanguage(replaceAppHeartbeats([]heartbeat.Heartbeat{
++		{AISession: "session", Entity: filepath.Join(folder, "notes.txt"), EntityType: heartbeat.FileType, ProjectPathOverride: folder},
++		app,
++	}))
++
++	for _, h := range got {
++		assert.Nil(t, h.Language)
++	}
++}
++
++func TestWithManifestLanguage_OpenCodeAppHeartbeat(t *testing.T) {
++	root := t.TempDir()
++	makeFiles(t, root, "repo/.git", "repo/pyproject.toml")
++
++	got := withManifestLanguage([]heartbeat.Heartbeat{{
++		AISession:           "ses_1",
++		Entity:              "OpenCode ses_1",
++		EntityType:          heartbeat.AppType,
++		ProjectPathOverride: filepath.Join(root, "repo"),
++	}})[0]
++
++	require.NotNil(t, got.Language)
++	assert.Equal(t, "Python", *got.Language)
++}
+diff --git a/pkg/ai/path_exists.go b/pkg/ai/path_exists.go
+new file mode 100644
+index 0000000..c5bb786
+--- /dev/null
++++ b/pkg/ai/path_exists.go
+@@ -0,0 +1,9 @@
++package ai
++
++import "os"
++
++func pathExists(path string) bool {
++	_, err := os.Stat(path)
++
++	return err == nil
++}

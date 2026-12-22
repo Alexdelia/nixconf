@@ -1,0 +1,106 @@
+diff --git a/pkg/language/language.go b/pkg/language/language.go
+index aef720e..8dd04dd 100644
+--- a/pkg/language/language.go
++++ b/pkg/language/language.go
+@@ -108,6 +108,10 @@ func detectSpecialCases(ctx context.Context, fp string) (heartbeat.Language, boo
+ 	dir, file := filepath.Split(fp)
+ 	ext := strings.ToLower(filepath.Ext(file))
+ 
++	if language, ok := lockFileLanguage[file]; ok {
++		return language, true
++	}
++
+ 	switch file {
+ 	case "go.mod":
+ 		return heartbeat.LanguageGo, true
+diff --git a/pkg/language/language_test.go b/pkg/language/language_test.go
+index 1561243..e344a52 100644
+--- a/pkg/language/language_test.go
++++ b/pkg/language/language_test.go
+@@ -684,6 +684,7 @@ func TestDetect_ChromaTopLanguagesRetrofit(t *testing.T) {
+ 		"python": {
+ 			Filepaths: []string{
+ 				"path/to/file.py",
++				"path/to/poetry.lock",
+ 				"path/to/file.pyw",
+ 				"path/to/file.jy",
+ 				"path/to/file.sage",
+@@ -842,7 +843,6 @@ func TestDetect_ChromaTopLanguagesRetrofit(t *testing.T) {
+ 			Filepaths: []string{
+ 				"path/to/file.toml",
+ 				"path/to/Pipfile",
+-				"path/to/poetry.lock",
+ 			},
+ 			Expected: heartbeat.LanguageTOML,
+ 		},
+diff --git a/pkg/language/lock_file.go b/pkg/language/lock_file.go
+new file mode 100644
+index 0000000..cfad4a8
+--- /dev/null
++++ b/pkg/language/lock_file.go
+@@ -0,0 +1,19 @@
++package language
++
++import "github.com/wakatime/wakatime-cli/pkg/heartbeat"
++
++var lockFileLanguage = map[string]heartbeat.Language{
++	"Cargo.lock":    heartbeat.LanguageRust,
++	"flake.lock":    heartbeat.LanguageNix,
++	"devenv.lock":   heartbeat.LanguageNix,
++	"pubspec.lock":  heartbeat.LanguageDart,
++	"go.sum":        heartbeat.LanguageGo,
++	"yarn.lock":     heartbeat.LanguageJavaScript,
++	"bun.lock":      heartbeat.LanguageJavaScript,
++	"composer.lock": heartbeat.LanguagePHP,
++	"mix.lock":      heartbeat.LanguageElixir,
++	"Gemfile.lock":  heartbeat.LanguageRuby,
++	"Podfile.lock":  heartbeat.LanguageSwift,
++	"poetry.lock":   heartbeat.LanguagePython,
++	"uv.lock":       heartbeat.LanguagePython,
++}
+diff --git a/pkg/language/lock_file_test.go b/pkg/language/lock_file_test.go
+new file mode 100644
+index 0000000..23cb4a0
+--- /dev/null
++++ b/pkg/language/lock_file_test.go
+@@ -0,0 +1,40 @@
++package language_test
++
++import (
++	"testing"
++
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++	"github.com/wakatime/wakatime-cli/pkg/language"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestDetect_LockFileLanguage(t *testing.T) {
++	tests := map[string]heartbeat.Language{
++		"Cargo.lock":        heartbeat.LanguageRust,
++		"flake.lock":        heartbeat.LanguageNix,
++		"devenv.lock":       heartbeat.LanguageNix,
++		"pubspec.lock":      heartbeat.LanguageDart,
++		"go.sum":            heartbeat.LanguageGo,
++		"yarn.lock":         heartbeat.LanguageJavaScript,
++		"bun.lock":          heartbeat.LanguageJavaScript,
++		"composer.lock":     heartbeat.LanguagePHP,
++		"mix.lock":          heartbeat.LanguageElixir,
++		"Gemfile.lock":      heartbeat.LanguageRuby,
++		"Podfile.lock":      heartbeat.LanguageSwift,
++		"poetry.lock":       heartbeat.LanguagePython,
++		"uv.lock":           heartbeat.LanguagePython,
++		"package-lock.json": heartbeat.LanguageJSON,
++		"pnpm-lock.yaml":    heartbeat.LanguageYAML,
++	}
++
++	for name, expected := range tests {
++		t.Run(name, func(t *testing.T) {
++			detected, err := language.Detect(t.Context(), "path/to/"+name, false)
++			require.NoError(t, err)
++
++			assert.Equal(t, expected, detected)
++		})
++	}
++}
