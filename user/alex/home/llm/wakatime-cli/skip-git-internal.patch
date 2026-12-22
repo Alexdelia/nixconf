@@ -1,0 +1,348 @@
+diff --git a/pkg/ai/ai.go b/pkg/ai/ai.go
+index f768017..9989991 100644
+--- a/pkg/ai/ai.go
++++ b/pkg/ai/ai.go
+@@ -239,6 +239,7 @@ func WithAISync(config Config) heartbeat.HandleOption {
+ 
+ 			releaseLock()
+ 
++			heartbeats = withoutGitInternalHeartbeats(heartbeats)
+ 			heartbeats = replaceAppHeartbeats(heartbeats)
+ 
+ 			exclusions := newEntityExclusions(config)
+diff --git a/pkg/ai/git_internal.go b/pkg/ai/git_internal.go
+new file mode 100644
+index 0000000..aecfe43
+--- /dev/null
++++ b/pkg/ai/git_internal.go
+@@ -0,0 +1,102 @@
++package ai
++
++import (
++	"os"
++	"path/filepath"
++
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++)
++
++const gitDirectoryName = ".git"
++
++type gitDirectoryCache map[string]bool
++
++func withoutGitInternalHeartbeats(heartbeats []heartbeat.Heartbeat) []heartbeat.Heartbeat {
++	gitDirectories := gitDirectoryCache{}
++	kept := make([]heartbeat.Heartbeat, 0, len(heartbeats))
++	pendingCounts := make(map[string]heartbeat.Heartbeat)
++
++	for _, h := range heartbeats {
++		if h.EntityType == heartbeat.FileType && gitDirectories.holds(h.Entity) {
++			counts := pendingCounts[h.AISession]
++			mergeHeartbeatCounts(&counts, aiCountsOnly(h))
++			pendingCounts[h.AISession] = counts
++
++			continue
++		}
++
++		if counts, ok := pendingCounts[h.AISession]; ok {
++			mergeHeartbeatCounts(&h, counts)
++			delete(pendingCounts, h.AISession)
++		}
++
++		kept = append(kept, h)
++	}
++
++	mergeIntoLastKeptOfSession(kept, pendingCounts)
++
++	return kept
++}
++
++func aiCountsOnly(h heartbeat.Heartbeat) heartbeat.Heartbeat {
++	return heartbeat.Heartbeat{
++		AIPromptLength:      h.AIPromptLength,
++		AIInputTokens:       h.AIInputTokens,
++		AICachedInputTokens: h.AICachedInputTokens,
++		AIOutputTokens:      h.AIOutputTokens,
++	}
++}
++
++func mergeIntoLastKeptOfSession(kept []heartbeat.Heartbeat, pendingCounts map[string]heartbeat.Heartbeat) {
++	for i := len(kept) - 1; i >= 0 && len(pendingCounts) > 0; i-- {
++		counts, ok := pendingCounts[kept[i].AISession]
++		if !ok {
++			continue
++		}
++
++		mergeHeartbeatCounts(&kept[i], counts)
++		delete(pendingCounts, kept[i].AISession)
++	}
++}
++
++func (cache gitDirectoryCache) holds(path string) bool {
++	directory := filepath.Dir(path)
++
++	for {
++		if filepath.Base(directory) == gitDirectoryName || cache.isGitDirectory(directory) {
++			return true
++		}
++
++		parent := filepath.Dir(directory)
++		if parent == directory {
++			return false
++		}
++
++		directory = parent
++	}
++}
++
++func (cache gitDirectoryCache) isGitDirectory(directory string) bool {
++	if known, ok := cache[directory]; ok {
++		return known
++	}
++
++	result := isRegularFile(filepath.Join(directory, "HEAD")) &&
++		isDirectory(filepath.Join(directory, "objects")) &&
++		isDirectory(filepath.Join(directory, "refs"))
++	cache[directory] = result
++
++	return result
++}
++
++func isRegularFile(path string) bool {
++	info, err := os.Stat(path)
++
++	return err == nil && info.Mode().IsRegular()
++}
++
++func isDirectory(path string) bool {
++	info, err := os.Stat(path)
++
++	return err == nil && info.IsDir()
++}
+diff --git a/pkg/ai/git_internal_internal_test.go b/pkg/ai/git_internal_internal_test.go
+new file mode 100644
+index 0000000..11dcdfd
+--- /dev/null
++++ b/pkg/ai/git_internal_internal_test.go
+@@ -0,0 +1,140 @@
++package ai
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++)
++
++func makeGitDirectory(t *testing.T, path string) {
++	t.Helper()
++
++	require.NoError(t, os.MkdirAll(filepath.Join(path, "objects"), 0o755))
++	require.NoError(t, os.MkdirAll(filepath.Join(path, "refs", "heads"), 0o755))
++	require.NoError(t, os.WriteFile(filepath.Join(path, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644))
++}
++
++func gitFixture(t *testing.T) string {
++	t.Helper()
++
++	root := t.TempDir()
++
++	makeGitDirectory(t, filepath.Join(root, "plain", ".git"))
++	makeGitDirectory(t, filepath.Join(root, "bare", ".bare"))
++	require.NoError(t, os.MkdirAll(filepath.Join(root, "bare", ".bare", "worktrees", "main", "logs"), 0o755))
++	require.NoError(t, os.MkdirAll(filepath.Join(root, "bare", "main", "src"), 0o755))
++	require.NoError(t, os.WriteFile(filepath.Join(root, "bare", "main", ".git"), []byte("gitdir: ../.bare/worktrees/main\n"), 0o644))
++	require.NoError(t, os.MkdirAll(filepath.Join(root, "named", ".git", "logs"), 0o755))
++
++	return root
++}
++
++func aiFileHeartbeat(session string, entity string, inputTokens int64) heartbeat.Heartbeat {
++	return heartbeat.Heartbeat{
++		AISession:     session,
++		Entity:        entity,
++		EntityType:    heartbeat.FileType,
++		AIInputTokens: inputTokens,
++		AILineChanges: heartbeat.PointerTo(3),
++	}
++}
++
++func TestWithoutGitInternalHeartbeats_SkipsGitDirectoryPaths(t *testing.T) {
++	root := gitFixture(t)
++
++	skipped := []string{
++		filepath.Join(root, "plain", ".git", "refs", "heads", "main"),
++		filepath.Join(root, "plain", ".git", "COMMIT_EDITMSG"),
++		filepath.Join(root, "bare", ".bare", "objects", "65", "7de947"),
++		filepath.Join(root, "bare", ".bare", "worktrees", "main", "logs", "HEAD"),
++		filepath.Join(root, "named", ".git", "logs", "HEAD"),
++	}
++
++	for _, entity := range skipped {
++		got := withoutGitInternalHeartbeats([]heartbeat.Heartbeat{aiFileHeartbeat("session", entity, 0)})
++
++		assert.Empty(t, got, entity)
++	}
++}
++
++func TestWithoutGitInternalHeartbeats_KeepsWorkingTreeFile(t *testing.T) {
++	root := gitFixture(t)
++	entity := filepath.Join(root, "bare", "main", "src", "lib.rs")
++
++	got := withoutGitInternalHeartbeats([]heartbeat.Heartbeat{aiFileHeartbeat("session", entity, 0)})
++
++	require.Len(t, got, 1)
++	assert.Equal(t, entity, got[0].Entity)
++}
++
++func TestWithoutGitInternalHeartbeats_MergesTokensIntoNextKept(t *testing.T) {
++	root := gitFixture(t)
++	gitEntity := filepath.Join(root, "plain", ".git", "logs", "HEAD")
++	realEntity := filepath.Join(root, "plain", "main.go")
++
++	skippedHeartbeat := aiFileHeartbeat("session", gitEntity, 5)
++	skippedHeartbeat.AIPromptLength = 7
++
++	got := withoutGitInternalHeartbeats([]heartbeat.Heartbeat{
++		aiFileHeartbeat("other", realEntity, 1),
++		skippedHeartbeat,
++		aiFileHeartbeat("session", realEntity, 2),
++	})
++
++	require.Len(t, got, 2)
++	assert.Equal(t, int64(1), got[0].AIInputTokens)
++	assert.Equal(t, int64(7), got[1].AIInputTokens)
++	assert.Equal(t, 7, got[1].AIPromptLength)
++	require.NotNil(t, got[1].AILineChanges)
++	assert.Equal(t, 3, *got[1].AILineChanges)
++}
++
++func TestWithoutGitInternalHeartbeats_MergesTokensIntoPreviousKept(t *testing.T) {
++	root := gitFixture(t)
++	gitEntity := filepath.Join(root, "plain", ".git", "logs", "HEAD")
++	realEntity := filepath.Join(root, "plain", "main.go")
++
++	got := withoutGitInternalHeartbeats([]heartbeat.Heartbeat{
++		aiFileHeartbeat("session", realEntity, 2),
++		aiFileHeartbeat("session", gitEntity, 5),
++	})
++
++	require.Len(t, got, 1)
++	assert.Equal(t, int64(7), got[0].AIInputTokens)
++	require.NotNil(t, got[0].AILineChanges)
++	assert.Equal(t, 3, *got[0].AILineChanges)
++}
++
++func TestWithoutGitInternalHeartbeats_SessionWithoutKeptHeartbeatLosesCounts(t *testing.T) {
++	root := gitFixture(t)
++	gitEntity := filepath.Join(root, "plain", ".git", "logs", "HEAD")
++	realEntity := filepath.Join(root, "plain", "main.go")
++
++	got := withoutGitInternalHeartbeats([]heartbeat.Heartbeat{
++		aiFileHeartbeat("session", gitEntity, 5),
++		aiFileHeartbeat("other", realEntity, 2),
++	})
++
++	require.Len(t, got, 1)
++	assert.Equal(t, int64(2), got[0].AIInputTokens)
++}
++
++func TestWithoutGitInternalHeartbeats_AppHeartbeatNeverInheritsGitFile(t *testing.T) {
++	root := gitFixture(t)
++	gitEntity := filepath.Join(root, "plain", ".git", "COMMIT_EDITMSG")
++	realEntity := filepath.Join(root, "plain", "main.go")
++
++	got := replaceAppHeartbeats(withoutGitInternalHeartbeats([]heartbeat.Heartbeat{
++		aiFileHeartbeat("session", realEntity, 0),
++		aiFileHeartbeat("session", gitEntity, 0),
++		{AISession: "session", Entity: "Claude session", EntityType: heartbeat.AppType, Time: 500},
++	}))
++
++	for _, h := range got {
++		assert.Equal(t, realEntity, h.Entity)
++	}
++}
+diff --git a/pkg/ai/git_internal_sync_internal_test.go b/pkg/ai/git_internal_sync_internal_test.go
+new file mode 100644
+index 0000000..72b185e
+--- /dev/null
++++ b/pkg/ai/git_internal_sync_internal_test.go
+@@ -0,0 +1,76 @@
++package ai
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/spf13/viper"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"github.com/wakatime/wakatime-cli/pkg/heartbeat"
++	"github.com/wakatime/wakatime-cli/pkg/ini"
++)
++
++func TestWithAISync_AllGitInternalHeartbeatsStillAdvanceCutoff(t *testing.T) {
++	home := t.TempDir()
++	t.Setenv("HOME", home)
++	t.Setenv("USERPROFILE", home)
++	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
++
++	for _, variable := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"} {
++		t.Setenv(variable, filepath.Join(home, variable))
++	}
++
++	initialLastParsedAt := time.Date(2026, 3, 18, 11, 0, 0, 0, time.UTC)
++	expectedLastParsedAt := time.Date(2026, 3, 18, 12, 30, 0, 0, time.UTC)
++
++	gitDirectory := filepath.Join(home, "repo", ".git")
++	makeGitDirectory(t, gitDirectory)
++	entity := filepath.ToSlash(filepath.Join(gitDirectory, "COMMIT_EDITMSG"))
++
++	transcriptDir := filepath.Join(home, ".claude", "projects", "sample-project")
++	require.NoError(t, os.MkdirAll(transcriptDir, 0o755))
++
++	transcriptPath := filepath.Join(transcriptDir, "session.jsonl")
++	transcript := "{\"timestamp\":\"2026-03-18T12:30:00Z\",\"version\":\"2.1.45\"," +
++		"\"toolUseResult\":{\"filePath\":\"" + entity + "\"," +
++		"\"structuredPatch\":[{\"oldLines\":1,\"newLines\":2}]}}\n"
++	require.NoError(t, os.WriteFile(transcriptPath, []byte(transcript), 0o644))
++	require.NoError(t, os.Chtimes(transcriptPath, expectedLastParsedAt, expectedLastParsedAt))
++
++	tmpInternal, err := os.CreateTemp(t.TempDir(), "wakatime-internal")
++	require.NoError(t, err)
++	require.NoError(t, tmpInternal.Close())
++
++	v := viper.New()
++	v.Set("internal-config", tmpInternal.Name())
++	v.Set("internal.ai_logs_last_parsed_at", initialLastParsedAt.Format(ini.DateFormat))
++
++	var received []heartbeat.Heartbeat
++
++	handle := WithAISync(Config{V: v})(func(_ context.Context, hh []heartbeat.Heartbeat) ([]heartbeat.Result, error) {
++		received = append(received, hh...)
++
++		return nil, nil
++	})
++
++	_, err = handle(t.Context(), []heartbeat.Heartbeat{})
++	require.NoError(t, err)
++
++	for _, h := range received {
++		assert.False(t, strings.Contains(h.Entity, ".git"), h.Entity)
++	}
++
++	writer, err := ini.NewWriter(t.Context(), v, ini.InternalFilePath)
++	require.NoError(t, err)
++	require.NoError(t, writer.File.Reload())
++
++	lastParsedAt, err := writer.File.Section("internal").Key("ai_logs_last_parsed_at").TimeFormat(ini.DateFormat)
++	require.NoError(t, err)
++
++	assert.Equal(t, expectedLastParsedAt, lastParsedAt)
++}
