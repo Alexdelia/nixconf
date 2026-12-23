@@ -14,12 +14,19 @@ let
   hooks = import ./dev-flow/claude.nix { inherit pkgs devFlowPackage; };
   statusLine = import ./status-line { inherit lib pkgs; };
   settings = {
+    env = {
+      ANTHROPIC_DEFAULT_OPUS_MODEL = "claude-opus-5-6";
+      ANTHROPIC_DEFAULT_SONNET_MODEL = "claude-sonnet-5-6";
+    };
     effortLevel = "high";
     modelSettings = {
       claude-fable-5-1.effortLevel = "xhigh";
+      claude-fable-5-2.effortLevel = "xhigh";
       claude-opus-5.effortLevel = "high";
       claude-opus-5-5.effortLevel = "high";
       claude-opus-5-5.autoCompactWindow = "auto";
+      claude-opus-5-6.effortLevel = "high";
+      claude-opus-5-6.autoCompactWindow = "auto";
     };
     tui = "fullscreen";
     skipWorkflowUsageWarning = true;
