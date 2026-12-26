@@ -17,14 +17,28 @@
     {
       matches = [
         {
+          "node.name" = "~alsa_output.*Creative_Pebble_Pro.*";
+        }
+      ];
+      actions = {
+        "update-props" = {
+          "node.nick" = "pebble";
+          "priority.driver" = 10000;
+          "priority.session" = 10000;
+        };
+      };
+    }
+    {
+      matches = [
+        {
           "node.name" = "alsa_output.pci-0000_00_1f.3.iec958-stereo";
         }
       ];
       actions = {
         "update-props" = {
           "node.nick" = "internal soundcard";
-          "priority.driver" = 10000;
-          "priority.session" = 10000;
+          "priority.driver" = 9999;
+          "priority.session" = 9999;
         };
       };
     }
@@ -37,8 +51,8 @@
       actions = {
         "update-props" = {
           "node.nick" = "internal analog";
-          "priority.driver" = 10000;
-          "priority.session" = 10000;
+          "priority.driver" = 9999;
+          "priority.session" = 9999;
         };
       };
     }
