@@ -20,7 +20,7 @@ pkgs.writeShellApplication {
     export LC_ALL=C
 
     ${import ./state.nix}
-    ${import ./request.nix}
+    ${import ./request.nix { inherit (pkgs) cacert; }}
     ${import ./playlist.nix}
     ${import ./comparison.nix}
     ${import ./zokoanime.nix}

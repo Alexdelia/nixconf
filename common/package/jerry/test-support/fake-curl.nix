@@ -10,7 +10,7 @@ pkgs.writeShellApplication {
     		-o) output=$2 && shift 2 ;;
     		-d) printf '%s\n' "$2" >>"$FAKE_CURL_DIR/body" && shift 2 ;;
     		-w) report=true && shift 2 ;;
-    		-A | -e | -H | -X | -m | -r) shift 2 ;;
+    		-A | -e | -H | -X | -m | -r | --capath | --connect-timeout) shift 2 ;;
     		-*) shift ;;
     		*) address+=("$1") && target+=("$output") && output="" && shift ;;
     	esac
@@ -21,6 +21,15 @@ pkgs.writeShellApplication {
     	name=''${name//[^A-Za-z0-9.-]/_}
     	printf '%s\n' "$1" >>"$FAKE_CURL_DIR/log"
     	[[ ! -f $FAKE_CURL_DIR/$name.delay ]] || sleep "$(<"$FAKE_CURL_DIR/$name.delay")"
+
+    	if [[ -f $FAKE_CURL_DIR/$name.stall ]]; then
+    		rm "$FAKE_CURL_DIR/$name.stall"
+    		return 28
+    	fi
+    	if [[ -f $FAKE_CURL_DIR/$name.silent ]]; then
+    		sleep 3
+    		return 28
+    	fi
 
     	if [[ ! -f $FAKE_CURL_DIR/$name ]]; then
     		! $report || printf '%s 404-22 \n' "$file"
