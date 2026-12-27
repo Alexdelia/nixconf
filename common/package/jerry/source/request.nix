@@ -6,7 +6,7 @@
   	local connect_limit started=$SECONDS status
   	for connect_limit in 0.4 0.4 15; do
   		status=0
-  		curl -s -f -g -m 15 --connect-timeout "$connect_limit" --capath ${cacert.hashed}/etc/ssl/certs -A "$agent" "$@" || status=$?
+  		curl -s -f -g -m 14 --connect-timeout "$connect_limit" --capath ${cacert.hashed}/etc/ssl/certs -A "$agent" "$@" || status=$?
   		if ((status != 28 || SECONDS - started >= 2)); then
   			break
   		fi
