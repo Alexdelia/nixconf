@@ -79,7 +79,7 @@
   	zokoanime_subtitle "$blob" >"$directory/work/zokoanime-$voice.subtitle" &
   	subtitle_process=$!
   	if $dubbed; then
-  		for height in 360 720 1080; do
+  		for height in 360 1080; do
   			zokoanime_sample "$voice" "$height" "$address" &
   			sample_process[$height]=$!
   		done

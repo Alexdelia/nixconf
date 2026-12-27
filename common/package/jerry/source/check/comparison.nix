@@ -38,7 +38,7 @@
   audio a 70000 | serve_segment path/sub 1080 seg_00010
   audio b 70000 | serve_segment path/dub 1080 seg_00010
   serve https://host.test/s/path/sub/360/seg_00010.ts.jpg.delay <<<4
-  serve https://host.test/s/path/dub/720/seg_00010.ts.jpg.delay <<<4
+  serve https://host.test/s/path/dub/360/seg_00010.ts.jpg.delay <<<4
   race dub &
   sleep 2
   verdict zokoanime different
