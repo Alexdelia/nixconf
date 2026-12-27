@@ -8,6 +8,7 @@
   }
 
   verdict() {
+  	[[ -f $directory/$1.verdict ]] || fail "no $1 verdict"
   	expect "$1 verdict" "$2" "$(<"$directory/$1.verdict")"
   }
 
@@ -19,13 +20,45 @@
   expect link https://host.test/p/path/dub/1080/index.m3u8 "$(entry_line zokoanime-dub 1)"
   expect sub-link https://host.test/p/path/sub/1080/index.m3u8 "$(entry_line zokoanime-sub 1)"
 
-  two_voice_scene one-matching-quality
-  audio a 70000 | serve_segment path/sub 360 seg_00010
-  audio b 70000 | serve_segment path/dub 360 seg_00010
+  two_voice_scene first-quality-decides
   audio c 70000 | serve_segment path/sub 1080 seg_00010
   audio c 70000 | serve_segment path/dub 1080 seg_00010
-  race dub
+  audio a 70000 | serve_segment path/sub 360 seg_00010
+  serve https://host.test/s/path/sub/360/seg_00010.ts.jpg.delay <<<4
+  race dub &
+  sleep 2
   verdict zokoanime same
+  wait "$!"
+
+  scene absent-quality-not-awaited
+  serve_page sub path/sub
+  serve_page dub path/dub
+  serve_master path/sub 1080
+  serve_master path/dub 1080
+  audio a 70000 | serve_segment path/sub 1080 seg_00010
+  audio b 70000 | serve_segment path/dub 1080 seg_00010
+  serve https://host.test/s/path/sub/360/seg_00010.ts.jpg.delay <<<4
+  serve https://host.test/s/path/dub/720/seg_00010.ts.jpg.delay <<<4
+  race dub &
+  sleep 2
+  verdict zokoanime different
+  [[ -f $directory/end ]] || fail "race waits for an absent quality"
+  wait "$!"
+
+  scene absent-quality-before-playlist
+  serve_page sub path/sub
+  serve_page dub path/dub
+  serve_master path/sub 808
+  serve_master path/dub 808
+  serve_playlist path/sub 808 seg_ 20
+  serve_playlist path/dub 808 seg_ 20
+  audio a 70000 | serve_segment path/sub 808 seg_10
+  audio a 70000 | serve_segment path/dub 808 seg_10
+  serve https://host.test/s/path/dub/360/seg_00010.ts.jpg.delay <<<4
+  race dub &
+  sleep 2
+  verdict zokoanime same
+  wait "$!"
 
   two_voice_scene other-size
   audio a 70000 | serve_segment path/sub 360 seg_00010
@@ -113,8 +146,11 @@
   two_voice_scene no-sub-page
   rm "$FAKE_CURL_DIR"/*_1_sub
   audio a 70000 | serve_segment path/dub 360 seg_00010
-  race dub
+  serve https://host.test/s/path/dub/360/seg_00010.ts.jpg.delay <<<4
+  race dub &
+  sleep 2
   verdict zokoanime unknown
+  wait "$!"
 
   two_voice_scene held-segment
   audio a 70000 | serve_segment path/sub 360 seg_00010

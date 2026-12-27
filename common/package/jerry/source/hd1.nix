@@ -63,7 +63,6 @@ in
 
     hd1_entry() {
     	local voice=$1 link
-    	: >"$directory/work/hd1-$voice.sample"
     	link=$(hd1_link "$voice")
     	if [[ $voice == dub && -z $link ]]; then
     		publish hd1.verdict <<<none

@@ -32,6 +32,7 @@ pkgs.writeShellApplication {
     	mkdir "$directory/work"
     	if [[ $3 == dub ]]; then
     		dubbed=true
+    		touch "$directory"/work/{zokoanime,hd1}-{sub,dub}.sample
     		zokoanime_race &
     		hd1_race &
     		wait

@@ -1,14 +1,9 @@
 ''
   request_sample() {
-  	local name=$1 referrer=$2 target=()
-  	shift 2
-  	while (($#)); do
-  		target+=(-o "$directory/work/$name.$1.segment" "$2")
-  		shift 2
-  	done
-  	request --parallel --parallel-immediate -r -65536 -e "$referrer" \
-  		-w '%{filename_effective} %{http_code}-%{exitcode} %header{content-range}\n' "''${target[@]}" \
-  		>"$directory/work/$name.sample" || true
+  	local name=$1 referrer=$2 quality=$3 address=$4
+  	request -r -65536 -e "$referrer" -o "$directory/work/$name.$quality.segment" \
+  		-w '%{filename_effective} %{http_code}-%{exitcode} %header{content-range}\n' "$address" \
+  		>>"$directory/work/$name.sample" || true
   }
 
   compare_sample() {
@@ -81,7 +76,7 @@
   		[[ -n $middle ]] && ((middle <= count / 2)) || middle=$((count / 2))
   	done
   	for voice in sub dub; do
-  		request_sample "$source-$voice" "$referrer" "$height" \
+  		request_sample "$source-$voice" "$referrer" "$height-middle" \
   			"$(sed -n "$((middle + 1))p" "$directory/work/$source-$voice.list")" &
   	done
   	wait
