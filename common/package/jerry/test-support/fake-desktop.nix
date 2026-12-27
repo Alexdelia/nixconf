@@ -15,6 +15,9 @@ in
     printf 'menu %s\n' "$question" >>"$FAKE_CURL_DIR/log"
     [[ ! -f $FAKE_DESKTOP_DIR/$question ]] || cat "$FAKE_DESKTOP_DIR/$question"
   '')
+  (fake "rofi" ''
+    head -n 1
+  '')
   (fake "mpv" ''
     printf '%s\n' "$@" >"$FAKE_DESKTOP_DIR/mpv"
     printf 'played\n' >>"$FAKE_DESKTOP_DIR/mpv.log"

@@ -68,6 +68,15 @@
   expect "zokoanime request" 0 "$(request_before never "$zokoanime")"
   rg -q "Sonny Boy not found" "$FAKE_DESKTOP_DIR/notification" || fail "no 'not found' notification"
 
+  jerry_scene title-query
+  printf '{"data":{"Media":{"idMal":48849},"Page":{"media":[{"id":100,"title":{"userPreferred":"Sonny Boy"},"coverImage":{"extraLarge":"image.jpg"},"startDate":{"year":2021},"episodes":12}]}}}' |
+  	serve https://graphql.anilist.co
+  serve_voice sub a
+  serve_voice dub b
+  play --dub sonny boy
+  expect_option https://host.test/p/1/dub/1080/index.m3u8
+  rg -q -F 'Media(id: 100) { idMal }' "$FAKE_CURL_DIR/body" || fail "no mal id lookup"
+
   list_entry() {
   	printf '{"id":1,"mediaId":%s,"status":"CURRENT","score":0,"progress":%s,"updatedAt":%s,"media":{"id":%s,"idMal":%s,"title":{"userPreferred":"%s"},"coverImage":{"extraLarge":"image"},"status":"FINISHED","episodes":12,"startDate":{"year":2021}}}' \
   		"$1" "$2" "$3" "$1" "$4" "$5"
@@ -113,6 +122,16 @@
   desktop list 200
   play --continue
   expect_option https://host.test/p/5/sub/1080/index.m3u8
+
+  continue_scene continue-other-title-unsaved '100\tdub\n'
+  serve "$zokoanime/48849/1/dub.delay" <<<30
+  desktop list 200
+  desktop voice.delay 2
+  play --continue &
+  while [[ ! -f $FAKE_DESKTOP_DIR/voice.offered ]]; do sleep 0.1; done
+  if pgrep -f 'jerry-source race'; then fail "first race runs under the voice menu"; fi
+  wait "$!"
+  expect_option https://host.test/p/5/dub/1080/index.m3u8
 
   continue_scene continue-original-voice '100\tsub\n'
   play --continue

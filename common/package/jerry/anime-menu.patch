@@ -1,5 +1,5 @@
 diff --git a/jerry.sh b/jerry.sh
-index 973d51c..9b919c4 100644
+index 973d51c..84fa102 100644
 --- a/jerry.sh
 +++ b/jerry.sh
 @@ -87,6 +87,8 @@ usage() {
@@ -19,7 +19,7 @@ index 973d51c..9b919c4 100644
      [ -z "$subs_language" ] && subs_language="english"
      subs_language="$(printf "%s" "$subs_language" | cut -c2-)"
      [ -z "$use_external_menu" ] && use_external_menu=false
-@@ -454,16 +457,82 @@ select_desktop_entry() {
+@@ -454,16 +457,84 @@ select_desktop_entry() {
  }
  
  #### ANILIST ANIME FUNCTIONS ####
@@ -89,8 +89,10 @@ index 973d51c..9b919c4 100644
 +EOF
 +        load_voice
 +        start_dub_race "$((${progress:-$list_progress} + 1))"
++        preselected_id=$media_id
 +        media_id=$(printf "%s\n" "$anime_list_row" | "$anime_menu" list)
 +        [ -z "$media_id" ] && exit 1
++        [ "$media_id" = "$preselected_id" ] || stop_race
 +        IFS="$(printf '\t')" read -r media_id _ title list_progress episodes_total _ start_year score mal_id <<EOF
 +$(printf "%s\n" "$anime_list_row" | grep "^$media_id$(printf '\t')")
 +EOF
@@ -105,7 +107,7 @@ index 973d51c..9b919c4 100644
          case "$image_preview" in
              true)
                  download_thumbnails "$anime_list" "1"
-@@ -1559,6 +1628,10 @@ main() {
+@@ -1559,6 +1630,10 @@ main() {
              [ -z "$media_type" ] && exit 0
              get_anilist_info "$media_type"
              ;;
@@ -116,7 +118,7 @@ index 973d51c..9b919c4 100644
          "Watch New Anime")
              [ -z "$query" ] && get_input "Search anime: "
              [ -z "$query" ] && exit 1
-@@ -1600,6 +1673,7 @@ while [ $# -gt 0 ]; do
+@@ -1600,6 +1675,7 @@ while [ $# -gt 0 ]; do
              break
              ;;
          -c | --continue) mode_choice="Watch Anime" && shift ;;
