@@ -1,18 +1,18 @@
 ''
   zokoanime_referrer=https://zokoanime.video/
-  zokoanime_key=(111 116 97 107 117 45 101 109 98 101 100 45 118 49)
+  zokoanime_key="111 116 97 107 117 45 101 109 98 101 100 45 118 49"
   zokoanime_head_length=560
 
   zokoanime_decode() {
-  	local byte index value octal
-  	base64 -d <<<"$1" 2>/dev/null | od -v -An -tu1 -w14 | while read -r -a byte; do
-  		octal=""
-  		for index in "''${!byte[@]}"; do
-  			value=$((byte[index] ^ zokoanime_key[index]))
-  			octal+="\\0$((value / 64))$((value / 8 % 8))$((value % 8))"
-  		done
-  		printf '%b' "$octal"
-  	done | tr -d '\0'
+  	base64 -d <<<"$1" 2>/dev/null | od -v -An -tu1 -w14 | gawk -v key_text="$zokoanime_key" '
+  		BEGIN { split(key_text, key) }
+  		{
+  			for (position = 1; position <= NF; position++) {
+  				code = xor($position, key[position])
+  				if (code) printf "%c", code
+  			}
+  		}
+  	'
   }
 
   zokoanime_address() {

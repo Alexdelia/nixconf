@@ -9,6 +9,7 @@ pkgs.writeShellApplication {
   runtimeInputs = [
     curl
     pkgs.diffutils
+    pkgs.gawk
     pkgs.gnused
     pkgs.jaq
     pkgs.openssl
