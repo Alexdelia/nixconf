@@ -15,5 +15,6 @@ pkgs.runCommand "jerry-source-check"
   ''
     ${import ../../test-support/scene.nix}
     ${import ./zokoanime.nix { inherit pkgs; }}
+    ${import ./comparison.nix}
     touch $out
   ''

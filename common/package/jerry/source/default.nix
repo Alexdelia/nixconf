@@ -6,6 +6,8 @@ pkgs.writeShellApplication {
   name = "jerry-source";
   runtimeInputs = [
     curl
+    pkgs.diffutils
+    pkgs.gnused
     pkgs.jaq
     pkgs.uutils-coreutils-noprefix
   ];
@@ -15,11 +17,18 @@ pkgs.writeShellApplication {
     ${import ./state.nix}
     ${import ./request.nix}
     ${import ./playlist.nix}
+    ${import ./comparison.nix}
     ${import ./zokoanime.nix}
     race() {
     	mal_id=$1 episode=$2 quality=$4 subs_language=$5
     	mkdir -p "$directory/work"
-    	zokoanime_entry "$3"
+    	if [[ $3 == dub ]]; then
+    		dubbed=true
+    		zokoanime_race
+    	else
+    		dubbed=false
+    		zokoanime_entry sub
+    	fi
     	publish end </dev/null
     }
 

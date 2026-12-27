@@ -23,13 +23,19 @@ pkgs.writeShellApplication {
     	[[ ! -f $FAKE_CURL_DIR/$name.delay ]] || sleep "$(<"$FAKE_CURL_DIR/$name.delay")"
 
     	if [[ ! -f $FAKE_CURL_DIR/$name ]]; then
-    		! $report || printf '%s 404 \n' "$file"
+    		! $report || printf '%s 404-22 \n' "$file"
     		return 22
+    	fi
+
+    	if [[ -f $FAKE_CURL_DIR/$name.cut ]]; then
+    		head -c 1000 "$FAKE_CURL_DIR/$name" >"$file"
+    		printf '%s 206-18 bytes 0-65535/%s\n' "$file" "$(stat -c %s "$FAKE_CURL_DIR/$name")"
+    		return 18
     	fi
 
     	if $report; then
     		head -c 65536 "$FAKE_CURL_DIR/$name" >"$file"
-    		printf '%s 206 bytes 0-65535/%s\n' "$file" "$(stat -c %s "$FAKE_CURL_DIR/$name")"
+    		printf '%s 206-0 bytes 0-65535/%s\n' "$file" "$(stat -c %s "$FAKE_CURL_DIR/$name")"
     	else
     		cat "$FAKE_CURL_DIR/$name" >"''${file:-/dev/stdout}"
     	fi

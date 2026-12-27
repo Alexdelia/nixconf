@@ -68,6 +68,24 @@
   	} | serve "https://host.test/p/$path/master.m3u8?v=1&x=2"
   }
 
+  serve_playlist() {
+  	local path=$1 quality=$2 prefix=$3 count=$4 index
+  	{
+  		printf '#EXTM3U\n'
+  		for ((index = 0; index < count; index++)); do
+  			printf '#EXTINF:5.0,\nhttps://host.test/s/%s/%s/%s%d.ts.jpg\n' "$path" "$quality" "$prefix" "$index"
+  		done
+  	} | serve "https://host.test/p/$path/$quality/index.m3u8"
+  }
+
+  serve_segment() {
+  	serve "https://host.test/s/$1/$2/$3.ts.jpg"
+  }
+
+  audio() {
+  	head -c "$2" /dev/zero | tr '\0' "$1"
+  }
+
   race() {
   	jerry-source race "$directory" 48849 1 "$1" "''${2:-}" nglish
   }

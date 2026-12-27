@@ -40,8 +40,18 @@
   	[[ $voice == sub ]] && printf 'ja,zh,ko\n' || printf 'en,eng\n'
   }
 
+  zokoanime_sample() {
+  	local voice=$1 path=''${2%%/master.m3u8*} height target=()
+  	path=''${path/\/p\///s/}
+  	for height in 360 720 1080; do
+  		target+=("$height" "$path/$height/seg_00010.ts.jpg")
+  	done
+  	request_sample "zokoanime-$voice" "$zokoanime_referrer" "''${target[@]}"
+  }
+
   zokoanime_entry() {
-  	local voice=$1 page blob address master link pattern='window\.__P="([A-Za-z0-9+/=]+)"'
+  	local voice=$1 page blob address master link subtitle_process pattern='window\.__P="([A-Za-z0-9+/=]+)"'
+  	: >"$directory/work/zokoanime-$voice.sample"
   	page=$(request "''${zokoanime_referrer}stream/mal/$mal_id/$episode/$voice") || true
   	if [[ ! $page =~ $pattern ]]; then
   		publish_no_stream "zokoanime-$voice"
@@ -55,8 +65,14 @@
   	fi
 
   	zokoanime_subtitle "$blob" >"$directory/work/zokoanime-$voice.subtitle" &
+  	subtitle_process=$!
+  	if $dubbed; then
+  		zokoanime_sample "$voice" "$address" &
+  	fi
   	master=$(request -e "$zokoanime_referrer" "$address") || true
-  	wait "$!"
+  	printf '%s\n' "$address" >"$directory/work/zokoanime-$voice.address"
+  	printf '%s' "$master" >"$directory/work/zokoanime-$voice.master"
+  	wait "$subtitle_process"
 
   	if has_audio_track "$master"; then
   		link=$address
@@ -70,5 +86,24 @@
   	fi
   	publish_stream "zokoanime-$voice" "$link" "$zokoanime_referrer" \
   		"$(zokoanime_language "$voice" "$master")" "$(<"$directory/work/zokoanime-$voice.subtitle")"
+  }
+
+  zokoanime_dub_entry() {
+  	zokoanime_entry dub
+  	if [[ ! -s $directory/zokoanime-dub.entry ]]; then
+  		publish zokoanime.verdict <<<none
+  	elif has_audio_track "$(<"$directory/work/zokoanime-dub.master")"; then
+  		publish zokoanime.verdict <<<english
+  	fi
+  	wait
+  }
+
+  zokoanime_race() {
+  	zokoanime_entry sub &
+  	zokoanime_dub_entry &
+  	wait
+  	if [[ ! -f $directory/zokoanime.verdict ]]; then
+  		compare_voice zokoanime "$zokoanime_referrer" | publish zokoanime.verdict
+  	fi
   }
 ''
