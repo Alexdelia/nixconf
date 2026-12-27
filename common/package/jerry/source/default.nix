@@ -1,6 +1,8 @@
 {
   pkgs,
   curl ? pkgs.curl,
+  uncheckedLimit ? 1500,
+  checkedLimit ? 6000,
 }:
 pkgs.writeShellApplication {
   name = "jerry-source";
@@ -15,14 +17,18 @@ pkgs.writeShellApplication {
   inheritPath = false;
   excludeShellChecks = [ "SC2016" ];
   text = ''
+    export LC_ALL=C
+
     ${import ./state.nix}
     ${import ./request.nix}
     ${import ./playlist.nix}
     ${import ./comparison.nix}
     ${import ./zokoanime.nix}
     ${(import ./hd1.nix { inherit (pkgs) lib; }).text}
+    ${import ./choice.nix { inherit uncheckedLimit checkedLimit; }}
     race() {
     	mal_id=$1 episode=$2 quality=$4 subs_language=$5
+    	trap 'publish end </dev/null' EXIT
     	mkdir -p "$directory/work"
     	if [[ $3 == dub ]]; then
     		dubbed=true
@@ -33,7 +39,6 @@ pkgs.writeShellApplication {
     		dubbed=false
     		zokoanime_entry sub
     	fi
-    	publish end </dev/null
     }
 
     command=$1 directory=$2
@@ -42,6 +47,7 @@ pkgs.writeShellApplication {
 
     case $command in
     	race) race "$@" ;;
+    	choose) choose "$@" ;;
     esac
   '';
 }
