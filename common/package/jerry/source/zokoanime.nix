@@ -41,15 +41,14 @@
   }
 
   zokoanime_settle() {
-  	local result
+  	local result=""
   	[[ -s $directory/zokoanime-dub.entry && ! -f $directory/zokoanime.verdict ]] || return 0
   	if has_audio_track "$(<"$directory/work/zokoanime-dub.master")"; then
   		result=english
-  	else
-  		result=$(compare_sample zokoanime)
-  		if [[ -z $result && -f $directory/zokoanime-sub.entry && ! -s $directory/zokoanime-sub.entry ]]; then
-  			result=unknown
-  		fi
+  	elif [[ $(compare_sample zokoanime) == same ]]; then
+  		result=same
+  	elif [[ -f $directory/zokoanime-sub.entry && ! -s $directory/work/zokoanime-sub.address ]]; then
+  		result=unknown
   	fi
   	[[ -z $result ]] || publish zokoanime.verdict <<<"$result"
   }
@@ -61,18 +60,35 @@
   	zokoanime_settle
   }
 
+  zokoanime_no_stream() {
+  	local voice=$1
+  	publish_no_stream "zokoanime-$voice"
+  	if [[ $voice == dub ]]; then
+  		publish zokoanime.verdict <<<none
+  	fi
+  }
+
+  zokoanime_link() {
+  	local voice=$1 address=$2 master=$3 stream_list=$4 link
+  	if ! has_audio_track "$master"; then
+  		link=$(pick_quality "$stream_list" "$quality")
+  		[[ -z $link ]] || resolve_address "$address" "''${link#* }"
+  	elif [[ $voice == sub ]] || has_english_track "$master"; then
+  		printf '%s\n' "$address"
+  	fi
+  }
+
   zokoanime_entry() {
-  	local voice=$1 page blob address master list link height subtitle_process pattern='window\.__P="([A-Za-z0-9+/=]+)"'
+  	local voice=$1 page blob address="" master stream_list link height subtitle_process pattern='window\.__P="([A-Za-z0-9+/=]+)"'
   	local -A sample_process=()
   	page=$(request "''${zokoanime_referrer}stream/mal/$mal_id/$episode/$voice") || true
-  	if [[ ! $page =~ $pattern ]]; then
-  		publish_no_stream "zokoanime-$voice"
-  		return
+  	if [[ $page =~ $pattern ]]; then
+  		blob=''${BASH_REMATCH[1]}
+  		address=$(zokoanime_address "$blob")
   	fi
-  	blob=''${BASH_REMATCH[1]}
-  	address=$(zokoanime_address "$blob")
   	if [[ -z $address ]]; then
-  		publish_no_stream "zokoanime-$voice"
+  		zokoanime_no_stream "$voice"
+  		zokoanime_settle
   		return
   	fi
 
@@ -89,37 +105,26 @@
   	printf '%s' "$master" >"$directory/work/zokoanime-$voice.master"
   	wait "$subtitle_process"
 
-  	list=$(quality_list "$master")
-  	if has_audio_track "$master"; then
-  		link=$address
+  	stream_list=$(quality_list "$master")
+  	link=$(zokoanime_link "$voice" "$address" "$master" "$stream_list")
+  	if [[ -n $link ]]; then
+  		publish_stream "zokoanime-$voice" "$link" "$zokoanime_referrer" \
+  			"$(zokoanime_language "$voice" "$master")" "$(<"$directory/work/zokoanime-$voice.subtitle")"
   	else
-  		link=$(pick_quality "$list" "$quality")
-  		link=''${link:+$(resolve_address "$address" "''${link#* }")}
+  		zokoanime_no_stream "$voice"
   	fi
-  	if [[ -z $link ]] || { [[ $voice == dub ]] && has_audio_track "$master" && ! has_english_track "$master"; }; then
-  		publish_no_stream "zokoanime-$voice"
-  		return
-  	fi
-  	publish_stream "zokoanime-$voice" "$link" "$zokoanime_referrer" \
-  		"$(zokoanime_language "$voice" "$master")" "$(<"$directory/work/zokoanime-$voice.subtitle")"
-  	if $dubbed; then
-  		zokoanime_settle
-  		for height in "''${!sample_process[@]}"; do
-  			[[ $'\n'$list != *$'\n'"$height "* ]] || wait "''${sample_process[$height]}"
-  		done
-  	fi
-  }
 
-  zokoanime_dub_entry() {
-  	zokoanime_entry dub
-  	if [[ ! -s $directory/zokoanime-dub.entry ]]; then
-  		publish zokoanime.verdict <<<none
-  	fi
+  	zokoanime_settle
+  	for height in "''${!sample_process[@]}"; do
+  		if [[ ! -f $directory/zokoanime.verdict ]] && [[ -z $stream_list || $'\n'$stream_list == *$'\n'"$height "* ]]; then
+  			wait "''${sample_process[$height]}"
+  		fi
+  	done
   }
 
   zokoanime_race() {
-  	{ zokoanime_entry sub && zokoanime_settle; } &
-  	zokoanime_dub_entry &
+  	zokoanime_entry sub &
+  	zokoanime_entry dub &
   	wait
   	if [[ ! -f $directory/zokoanime.verdict ]]; then
   		compare_voice zokoanime "$zokoanime_referrer" | publish zokoanime.verdict

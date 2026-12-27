@@ -30,6 +30,26 @@
   verdict zokoanime same
   wait "$!"
 
+  two_voice_scene one-matching-quality
+  audio a 70000 | serve_segment path/sub 360 seg_00010
+  audio b 70000 | serve_segment path/dub 360 seg_00010
+  audio c 70000 | serve_segment path/sub 1080 seg_00010
+  audio c 70000 | serve_segment path/dub 1080 seg_00010
+  serve https://host.test/s/path/dub/1080/seg_00010.ts.jpg.delay <<<1
+  race dub
+  verdict zokoanime same
+
+  scene sub-master-missing
+  serve_page sub path/sub
+  serve_page dub path/dub
+  serve_master path/dub 360
+  audio a 70000 | serve_segment path/sub 360 seg_00010
+  audio a 70000 | serve_segment path/dub 360 seg_00010
+  serve https://host.test/s/path/sub/360/seg_00010.ts.jpg.delay <<<1
+  race dub
+  expect_no_stream zokoanime-sub
+  verdict zokoanime same
+
   scene absent-quality-not-awaited
   serve_page sub path/sub
   serve_page dub path/dub
