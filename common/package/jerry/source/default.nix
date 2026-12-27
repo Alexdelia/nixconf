@@ -29,7 +29,7 @@ pkgs.writeShellApplication {
     race() {
     	mal_id=$1 episode=$2 quality=$4 subs_language=$5
     	trap 'publish end </dev/null' EXIT
-    	mkdir -p "$directory/work"
+    	mkdir "$directory/work"
     	if [[ $3 == dub ]]; then
     		dubbed=true
     		zokoanime_race &

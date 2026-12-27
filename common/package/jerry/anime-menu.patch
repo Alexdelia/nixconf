@@ -1,6 +1,8 @@
+diff --git a/jerry.sh b/jerry.sh
+index 973d51c..14f5a5c 100644
 --- a/jerry.sh
 +++ b/jerry.sh
-@@ -59,6 +59,8 @@
+@@ -87,6 +87,8 @@ usage() {
    Options:
      -c, --continue
        Continue watching from currently watching list (using the user's anilist account)
@@ -9,7 +11,7 @@
      --dub
        Allows user to watch anime in dub
      -e, --edit
-@@ -120,6 +122,7 @@
+@@ -148,6 +150,7 @@ configuration() {
      [ -z "$manga_format" ] && manga_format="image"
      [ -z "$manga_opener" ] && manga_opener="feh"
      [ -z "$history_file" ] && history_file="$data_dir/jerry_history.txt"
@@ -17,7 +19,7 @@
      [ -z "$subs_language" ] && subs_language="english"
      subs_language="$(printf "%s" "$subs_language" | cut -c2-)"
      [ -z "$use_external_menu" ] && use_external_menu=false
-@@ -426,16 +429,72 @@
+@@ -454,16 +457,72 @@ select_desktop_entry() {
  }
  
  #### ANILIST ANIME FUNCTIONS ####
@@ -93,7 +95,7 @@
          case "$image_preview" in
              true)
                  download_thumbnails "$anime_list" "1"
-@@ -1532,6 +1591,10 @@
+@@ -1559,6 +1618,10 @@ main() {
              [ -z "$media_type" ] && exit 0
              get_anilist_info "$media_type"
              ;;
@@ -104,7 +106,7 @@
          "Watch New Anime")
              [ -z "$query" ] && get_input "Search anime: "
              [ -z "$query" ] && exit 1
-@@ -1573,6 +1636,7 @@
+@@ -1600,6 +1663,7 @@ while [ $# -gt 0 ]; do
              break
              ;;
          -c | --continue) mode_choice="Watch Anime" && shift ;;

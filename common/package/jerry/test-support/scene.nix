@@ -12,6 +12,7 @@
 
   scene() {
   	scene=$1
+  	title_id=48849 episode=1
   	export FAKE_CURL_DIR="$PWD/$scene/answer"
   	directory="$PWD/$scene/race"
   	mkdir -p "$FAKE_CURL_DIR" "$directory"
@@ -42,7 +43,7 @@
   serve_page() {
   	local voice=$1 path=$2 track=''${3:-}
   	encode_page '{"download_url":"","src":"https://host.test/p/'"$path"'/master.m3u8?v=1&x=2","subtitles":['"$track"'],"chapters":[]}' |
-  		serve "$zokoanime/48849/1/$voice"
+  		serve "$zokoanime/$title_id/$episode/$voice"
   }
 
   serve_master() {
