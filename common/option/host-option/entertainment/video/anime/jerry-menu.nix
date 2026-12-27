@@ -33,7 +33,7 @@ let
   # rofi resolves % against screen height for top/bottom sides and top-left/bottom-right radius corners
   box = permille: "${vertical permille} ${percent permille}";
 
-  searchQuery = "query ($search: String) { Page(perPage: 20) { media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { id title { userPreferred } coverImage { extraLarge } episodes status startDate { year } nextAiringEpisode { episode } mediaListEntry { progress } } } }";
+  searchQuery = "query ($search: String) { Page(perPage: 20) { media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { id idMal title { userPreferred } coverImage { extraLarge } episodes status startDate { year } nextAiringEpisode { episode } mediaListEntry { progress } } } }";
 
   theme = pkgs.writeText "jerry-menu.rasi" ''
     * {
@@ -184,7 +184,7 @@ pkgs.writeShellApplication {
 
     	mapfile -t row < <(jaq -n -c --arg query '${searchQuery}' --arg search "$1" '{query: $query, variables: {search: $search}}' |
     		curl -s -X POST https://graphql.anilist.co "''${header[@]}" --data @- |
-    		jaq -r '.data.Page.media[] | [.id, .coverImage.extraLarge, .title.userPreferred, (.mediaListEntry.progress // 0), (.episodes // "?"), .status, (.startDate.year // "?"), 0, (if .nextAiringEpisode then .nextAiringEpisode.episode - 1 else (.episodes // 1) end)] | @tsv')
+    		jaq -r '.data.Page.media[] | [.id, .coverImage.extraLarge, .title.userPreferred, (.mediaListEntry.progress // 0), (.episodes // "?"), .status, (.startDate.year // "?"), 0, (if .nextAiringEpisode then .nextAiringEpisode.episode - 1 else (.episodes // 1) end), (.idMal // "")] | @tsv')
     	fetch_cover "$(printf '%s\n' "''${row[@]}")"
 
     	printf '\0markup-rows\x1ftrue\n'

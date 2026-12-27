@@ -171,6 +171,12 @@ let
     run-metrics = import ./user/alex/home/llm/run-metrics/check.nix {
       pkgs = inputs.nixpkgs.legacyPackages.${system};
     };
+
+    jerry = import ./common/package/jerry/check { inherit inputs system; };
+
+    jerry-source = import ./common/package/jerry/source/check {
+      pkgs = inputs.nixpkgs-unstable.legacyPackages.${system};
+    };
   });
 in
 {

@@ -5,7 +5,11 @@
   infoSupport = true;
 }).overrideAttrs
   (old: {
-    runtimeInputs = old.runtimeInputs ++ [ final.unstable.libnotify ];
+    runtimeInputs = old.runtimeInputs ++ [
+      final.unstable.libnotify
+      final.unstable.util-linux
+      (import ./source { pkgs = final.unstable; })
+    ];
     patches = (old.patches or [ ]) ++ [
       ./zokoanime-provider.patch
       ./anime-menu.patch
