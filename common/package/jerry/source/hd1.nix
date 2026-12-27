@@ -56,9 +56,10 @@ in
     }
 
     hd1_sample() {
-    	local voice=$1 address=$2 segment
-    	segment=$(segment_list "$address" index-f1-v1-a1.m3u8 "$hd1_referrer" | sed -n 11p)
-    	[[ -z $segment ]] || request_sample "hd1-$voice" "$hd1_referrer" main "$segment"
+    	local voice=$1 playlist segment
+    	playlist=$(resolve_address "$2" index-f1-v1-a1.m3u8)
+    	segment=$(segment_list "$playlist" "$hd1_referrer" | sed -n 11p)
+    	[[ -z $segment ]] || request_sample "hd1-$voice" "$hd1_referrer" main "$(resolve_address "$playlist" "$segment")"
     }
 
     hd1_entry() {

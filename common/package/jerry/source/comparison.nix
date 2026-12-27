@@ -32,11 +32,8 @@
   }
 
   segment_list() {
-  	local master_address=$1 quality_path=$2 referrer=$3 address line
-  	address=$(resolve_address "$master_address" "$quality_path")
-  	while IFS= read -r line; do
-  		[[ -z $line || $line == \#* ]] || resolve_address "$address" "$line"
-  	done < <(request -e "$referrer" "$address" || true)
+  	local address=$1 referrer=$2
+  	request -e "$referrer" "$address" | sed -e '/^#/d' -e '/^$/d' || true
   }
 
   request_missing_master() {
@@ -51,8 +48,8 @@
   }
 
   request_middle_sample() {
-  	local source=$1 referrer=$2 height voice middle count list
-  	local -A quality_by_voice
+  	local source=$1 referrer=$2 height voice middle count list link
+  	local -A quality_by_voice playlist_by_voice
   	request_missing_master "$source" "$referrer"
   	for voice in sub dub; do
   		[[ -s $directory/work/$source-$voice.master ]] || return 0
@@ -62,9 +59,9 @@
   	[[ -n $height ]] || return 0
 
   	for voice in sub dub; do
-  		segment_list "$(<"$directory/work/$source-$voice.address")" \
-  			"$(pick_quality "''${quality_by_voice[$voice]}" "$height" | cut -d ' ' -f 2-)" "$referrer" \
-  			>"$directory/work/$source-$voice.list" &
+  		link=$(pick_quality "''${quality_by_voice[$voice]}" "$height")
+  		playlist_by_voice[$voice]=$(resolve_address "$(<"$directory/work/$source-$voice.address")" "''${link#* }")
+  		segment_list "''${playlist_by_voice[$voice]}" "$referrer" >"$directory/work/$source-$voice.list" &
   	done
   	wait
 
@@ -76,8 +73,9 @@
   		[[ -n $middle ]] && ((middle <= count / 2)) || middle=$((count / 2))
   	done
   	for voice in sub dub; do
+  		link=$(sed -n "$((middle + 1))p" "$directory/work/$source-$voice.list")
   		request_sample "$source-$voice" "$referrer" "$height-middle" \
-  			"$(sed -n "$((middle + 1))p" "$directory/work/$source-$voice.list")" &
+  			"$(resolve_address "''${playlist_by_voice[$voice]}" "$link")" &
   	done
   	wait
   }
