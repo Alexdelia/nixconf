@@ -20,6 +20,7 @@ pkgs.runCommand "jerry-source-check"
   ''
     ${import ../../test-support/scene.nix}
     ${import ../../test-support/hd1-scene.nix { inherit (pkgs) lib; }}
+    ${import ./request.nix}
     ${import ./zokoanime.nix { inherit pkgs; }}
     ${import ./comparison.nix}
     ${import ./hd1.nix}
