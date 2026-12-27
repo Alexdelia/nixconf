@@ -32,5 +32,6 @@ pkgs.runCommand "jerry-check"
     ${import ../test-support/hd1-scene.nix { inherit (pkgs) lib; }}
     ${import ../test-support/jerry-scene.nix { inherit jerry; }}
     ${import ./playback.nix}
+    ${import ./early-start.nix}
     touch $out
   ''
