@@ -34,7 +34,7 @@ pkgs.writeShellApplication {
     	fi
 
     	if $report; then
-    		head -c 65536 "$FAKE_CURL_DIR/$name" >"$file"
+    		tail -c 65536 "$FAKE_CURL_DIR/$name" >"$file"
     		printf '%s 206-0 bytes 0-65535/%s\n' "$file" "$(stat -c %s "$FAKE_CURL_DIR/$name")"
     	else
     		cat "$FAKE_CURL_DIR/$name" >"''${file:-/dev/stdout}"

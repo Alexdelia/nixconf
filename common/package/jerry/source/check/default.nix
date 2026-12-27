@@ -9,6 +9,7 @@ pkgs.runCommand "jerry-source-check"
   {
     nativeBuildInputs = [
       jerrySource
+      pkgs.openssl
       pkgs.ripgrep
     ];
   }
@@ -16,5 +17,6 @@ pkgs.runCommand "jerry-source-check"
     ${import ../../test-support/scene.nix}
     ${import ./zokoanime.nix { inherit pkgs; }}
     ${import ./comparison.nix}
+    ${import ./hd1.nix { inherit (pkgs) lib; }}
     touch $out
   ''

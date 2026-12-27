@@ -39,6 +39,12 @@
   race dub
   verdict zokoanime different
 
+  two_voice_scene other-end
+  audio a 70000 | serve_segment path/sub 360 seg_00010
+  { audio a 66000 && audio b 4000; } | serve_segment path/dub 360 seg_00010
+  race dub
+  verdict zokoanime different
+
   two_voice_scene cut-segment
   audio a 70000 | serve_segment path/sub 360 seg_00010
   audio a 70000 | serve_segment path/dub 360 seg_00010

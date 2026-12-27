@@ -9,6 +9,7 @@ pkgs.writeShellApplication {
     pkgs.diffutils
     pkgs.gnused
     pkgs.jaq
+    pkgs.openssl
     pkgs.uutils-coreutils-noprefix
   ];
   inheritPath = false;
@@ -19,12 +20,15 @@ pkgs.writeShellApplication {
     ${import ./playlist.nix}
     ${import ./comparison.nix}
     ${import ./zokoanime.nix}
+    ${(import ./hd1.nix { inherit (pkgs) lib; }).text}
     race() {
     	mal_id=$1 episode=$2 quality=$4 subs_language=$5
     	mkdir -p "$directory/work"
     	if [[ $3 == dub ]]; then
     		dubbed=true
-    		zokoanime_race
+    		zokoanime_race &
+    		hd1_race &
+    		wait
     	else
     		dubbed=false
     		zokoanime_entry sub

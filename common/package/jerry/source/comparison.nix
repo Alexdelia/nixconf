@@ -6,7 +6,7 @@
   		target+=(-o "$directory/work/$name.$1.segment" "$2")
   		shift 2
   	done
-  	request --parallel --parallel-immediate -r 0-65535 -e "$referrer" \
+  	request --parallel --parallel-immediate -r -65536 -e "$referrer" \
   		-w '%{filename_effective} %{http_code}-%{exitcode} %header{content-range}\n' "''${target[@]}" \
   		>"$directory/work/$name.sample" || true
   }
@@ -44,9 +44,21 @@
   	done < <(request -e "$referrer" "$address" || true)
   }
 
+  request_missing_master() {
+  	local source=$1 referrer=$2 voice file
+  	for voice in sub dub; do
+  		file="$directory/work/$source-$voice"
+  		if [[ -s $file.address && ! -f $file.master ]]; then
+  			request -e "$referrer" "$(<"$file.address")" >"$file.master" &
+  		fi
+  	done
+  	wait
+  }
+
   request_middle_sample() {
   	local source=$1 referrer=$2 height voice middle count list
   	local -A quality_by_voice
+  	request_missing_master "$source" "$referrer"
   	for voice in sub dub; do
   		[[ -s $directory/work/$source-$voice.master ]] || return 0
   		quality_by_voice[$voice]=$(quality_list "$(<"$directory/work/$source-$voice.master")")
