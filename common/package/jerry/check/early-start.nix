@@ -128,7 +128,7 @@
   desktop list 200
   desktop voice.delay 2
   play --continue &
-  while [[ ! -f $FAKE_DESKTOP_DIR/voice.offered ]]; do sleep 0.1; done
+  timeout 10 bash -c 'until [[ -f $FAKE_DESKTOP_DIR/voice.offered ]]; do sleep 0.1; done' || fail "voice menu not opened"
   if pgrep -f 'jerry-source race'; then fail "first race runs under the voice menu"; fi
   wait "$!"
   expect_option https://host.test/p/5/dub/1080/index.m3u8
