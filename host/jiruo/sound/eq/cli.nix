@@ -23,7 +23,7 @@ pkgs.writeShellApplication {
     read -r id state <<<"$node"
 
     if [ $# -eq 0 ]; then
-    	pw-dump "$id" | jaq -r '.[0].info.params.Props[]? | .params? // empty | . as $p | range(0; length; 2) | select($p[.] | test(":(Freq|Q|Gain)$")) | "\($p[.]) \($p[. + 1])"'
+    	pw-dump "$id" | jaq -r --argjson id "$id" '.[] | select(.id == $id) | .info.params.Props[]? | .params? // empty | . as $p | range(0; length; 2) | select($p[.] | test(":(Freq|Q|Gain)$")) | "\($p[.]) \($p[. + 1])"'
     	exit 0
     fi
 
