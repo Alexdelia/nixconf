@@ -1,6 +1,7 @@
 { config, ... }:
 let
   dataDir = "${config.xdg.dataHome}/mpd";
+  listenDir = "${config.home.homeDirectory}/p/listen/main";
 in
 {
   imports = [
@@ -12,8 +13,8 @@ in
   services.mpd = {
     enable = config.hostOption.entertainment.music;
 
-    musicDirectory = config.xdg.userDirs.music;
-    playlistDirectory = "${config.xdg.userDirs.music}/playlist";
+    musicDirectory = listenDir;
+    playlistDirectory = "${listenDir}/output/playlist";
 
     inherit dataDir;
     dbFile = "${dataDir}/mpd.db";
