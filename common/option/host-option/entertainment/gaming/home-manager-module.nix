@@ -2,6 +2,6 @@
   imports = [
     # ./osu.nix
     ./lutris.nix
-    # ./minecraft.nix
+    ./minecraft.nix
   ];
 }
